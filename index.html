@@ -155,7 +155,7 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
 /* 관리자 마이크 (휴대폰) */
 .gst{display:flex;align-items:center;gap:8px;background:var(--sky);color:var(--navy);font-weight:700;border-radius:8px;padding:10px 12px;font-size:15px;margin:0 0 12px}
 .gst.bad{background:var(--redbg);color:var(--red)}
-#gmic{width:100%;min-height:132px;grid-auto-flow:column;gap:12px;font-size:24px;border-radius:12px}
+#gmic{width:100%;min-height:132px;display:flex;justify-content:center;align-items:center;gap:14px;font-size:24px;border-radius:12px}
 #gmic svg{width:40px;height:40px}
 .gsend{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .g .pg div{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -276,10 +276,10 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
     <input id="gtx" placeholder="글자로 보내기" autocomplete="off">
     <button class="pri" id="gsend" type="button">전송</button>
   </div>
+  <h3>근로자 질문</h3>
+  <div class="qs" id="gqs" style="max-height:220px"><div class="muted">근로자가 보낸 질문이 여기에 뜹니다.</div></div>
   <h3>자주 쓰는 문장</h3>
   <div class="pre" id="gpre"></div>
-  <h3>근로자 질문</h3>
-  <div class="qs" id="gqs"><div class="muted">근로자가 보낸 질문이 여기에 뜹니다.</div></div>
   <h3>보낸 말</h3>
   <div class="log" id="glog"><div class="muted">아직 보낸 말이 없습니다.</div></div>
 </main>
