@@ -260,15 +260,13 @@ function sub(topic,fn){
 }
 
 /* 번역: 크롬 내장 번역 → MyMemory → 구글 */
-const trCache=new Map();
+const trCache=new Map(),trAvail=new Map(),done=new Map();
 async function trChrome(t,s,d){
   if(!('Translator' in self))throw 0;
   const k=s+'>'+d;
-  if(!trCache.has(k)){
-    const a=await Translator.availability({sourceLanguage:s,targetLanguage:d});
-    if(a==='unavailable')throw 0;
-    trCache.set(k,Translator.create({sourceLanguage:s,targetLanguage:d}));
-  }
+  if(!trAvail.has(k))trAvail.set(k,Translator.availability({sourceLanguage:s,targetLanguage:d}).catch(()=>'unavailable'));
+  if(await trAvail.get(k)!=='available')throw 0; // 내려받기가 필요한 언어는 기다리지 않고 건너뜀
+  if(!trCache.has(k))trCache.set(k,Translator.create({sourceLanguage:s,targetLanguage:d}));
   const tr=await trCache.get(k).catch(e=>{trCache.delete(k);throw e});
   return await tr.translate(t);
 }
@@ -280,13 +278,12 @@ function chunks(t){
 }
 async function trMM(t,s,d){
   const em=st.get('email','');
-  const res=[];
-  for(const c of chunks(t)){
-    const r=await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(c)}&langpair=${s}|${d}${em?'&de='+encodeURIComponent(em):''}`);
+  const res=await Promise.all(chunks(t).map(async c=>{ // 긴 문장은 조각을 동시에 번역
+    const r=await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(c)}&langpair=${s}|${d}${em?'&de='+encodeURIComponent(em):''}`,{signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined});
     const j=await r.json();
     if(j.quotaFinished||String(j.responseStatus)!=='200')throw new Error('quota');
-    res.push(j.responseData.translatedText);
-  }
+    return j.responseData.translatedText;
+  }));
   return res.join(' ');
 }
 async function trG(t,s,d){
@@ -296,6 +293,13 @@ async function trG(t,s,d){
 }
 const engUsed={};
 async function translate(t,s,d){
+  const key=s+'>'+d+':'+t;
+  if(done.has(key))return done.get(key); // 같은 문장은 바로
+  const r=await translate0(t,s,d);
+  done.set(key,r);if(done.size>500)done.delete(done.keys().next().value);
+  return r;
+}
+async function translate0(t,s,d){
   const ls=L(s)||{c:s,mm:s},ld=L(d)||{c:d,mm:d};
   const cs=s==='ko'?'ko':ls.c,cd=d==='ko'?'ko':ld.c;
   try{const r=await trChrome(t,cs,cd);engUsed[d]='내장';return r}catch{}
@@ -304,17 +308,20 @@ async function translate(t,s,d){
 }
 
 /* 음성 출력 */
-function speak(text,lang){
+/* queue=true: 자동 읽기. 앞 문장을 끊지 않고 이어서 읽음 */
+const aq=[];let aBusy=false;const au=new Audio();
+au.onended=au.onerror=()=>{aBusy=false;aNext()};
+function aNext(){if(aBusy||!aq.length)return;const [t,l]=aq.shift();aBusy=true;au.src=`https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${l}&q=${encodeURIComponent(t)}`;au.play().catch(()=>{aBusy=false;aNext()})}
+function speak(text,lang,queue=false){
   try{
     const voices=speechSynthesis.getVoices();
     const base=lang.split('-')[0];
     const v=voices.find(v=>v.lang.replace('_','-').toLowerCase()===lang.toLowerCase())||voices.find(v=>v.lang.toLowerCase().startsWith(base));
-    if(v){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;speechSynthesis.speak(u);return}
+    if(v){if(!queue)speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;speechSynthesis.speak(u);return}
   }catch{}
-  const parts=chunks(text);let i=0;
-  const a=new Audio();
-  const next=()=>{if(i>=parts.length)return;a.src=`https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang.split('-')[0]}&q=${encodeURIComponent(parts[i++])}`;a.play().catch(()=>{})};
-  a.onended=next;next();
+  if(!queue){aq.length=0;au.pause();aBusy=false}
+  for(const p of chunks(text))aq.push([p,lang.split('-')[0]]);
+  aNext();
 }
 try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>{}}catch{}
 
@@ -333,7 +340,7 @@ if(!ROOM){
   let gl=st.get('gl',GL0);
   let log=st.get('log',[]);
   let qs=st.get('qs',[]);
-  const joined={};      // lang -> Set(worker)
+  const joined=new Map(); // worker -> {l, at}
   const acks={};        // msgId -> {lang:Set}
   let unsub=null,rec=null,recOn=false,busy=false;
   const topic=()=>'dtbm/'+room;
@@ -352,10 +359,13 @@ if(!ROOM){
   function drawChips(){
     $('chips').innerHTML=LANGS.map(l=>`<button class="chip" type="button" data-c="${l.c}" aria-pressed="${on.includes(l.c)}">${l.ko}</button>`).join('');
   }
-  function drawJoined(){
-    const e=Object.entries(joined).filter(([,s])=>s.size);
-    $('joined').innerHTML=e.length?e.map(([c,s])=>`<span>${esc(L(c)?.ko||c)} ${s.size}명</span>`).join(''):'<span class="muted" style="border:0">아직 접속한 근로자가 없습니다</span>';
+  function drawJoined(){ // 75초 안에 신호를 보낸 근로자만 셈
+    const lim=Date.now()-75e3,cnt={};
+    for(const [w,v] of joined)if(v.at>lim)cnt[v.l]=(cnt[v.l]||0)+1;else joined.delete(w);
+    const e=Object.entries(cnt);
+    $('joined').innerHTML=e.length?'<span class="muted" style="border:0">지금 접속</span>'+e.map(([c,n])=>`<span>${esc(L(c)?.ko||c)} ${n}명</span>`).join(''):'<span class="muted" style="border:0">지금 접속한 근로자가 없습니다</span>';
   }
+  setInterval(drawJoined,15e3);
   function drawPresets(){$('presets').innerHTML=PRE.map((p,i)=>`<button type="button" data-p="${i}">${esc(p)}</button>`).join('')}
   function drawGl(){$('gl').innerHTML=gl.map((g,i)=>`<div class="gl"><input data-g="${i}" data-k="0" value="${esc(g[0])}" aria-label="현장 말"><input data-g="${i}" data-k="1" value="${esc(g[1])}" aria-label="바꿀 말"><button class="btn" type="button" data-del="${i}" aria-label="삭제">×</button></div>`).join('')}
   function ackTx(id){
@@ -376,19 +386,23 @@ if(!ROOM){
     $('curKo').textContent=cur.ko;
     $('warn').classList.toggle('hidden',!cur.d.length);
     $('warn').innerHTML=cur.d.length?WARN+' 위험 주의: '+esc(cur.d.join(', ')):'';
-    $('curMeta').textContent=(cur.k2!==cur.ko?'번역용 문장: '+cur.k2+' · ':'')+(cur.sending?'전송 중…':cur.t+' 전송');
-    const langs=Object.keys(cur.tr);
-    $('grid').innerHTML=langs.map(c=>`<div class="lg${cur.d.length?' d':''}"><h4><span>${L(c).ko} <small>${esc(L(c).n)}</small></span><small>${esc(engUsed[c]||'')}</small></h4><p lang="${c}">${esc(cur.tr[c]||'번역 실패')}</p><div class="bk">${cur.bk&&cur.bk[c]?'역번역: '+esc(cur.bk[c]):`<button type="button" data-bk="${c}">역번역으로 확인</button>`}</div></div>`).join('');
+    $('curMeta').textContent=(cur.k2!==cur.ko?'번역용 문장: '+cur.k2+' · ':'')+cur.t+(cur.left>0?` · ${cur.left}개 언어 남음`:' 전송 완료');
+    const langs=on.filter(c=>c in cur.tr).concat(on.filter(c=>!(c in cur.tr)));
+    $('grid').innerHTML=langs.map(c=>{
+      const has=c in cur.tr,v=cur.tr[c];
+      return `<div class="lg${cur.d.length?' d':''}"><h4><span>${L(c).ko} <small>${esc(L(c).n)}</small></span><small>${esc(has?engUsed[c]||'':'')}</small></h4><p lang="${c}"${has?'':' style="color:var(--sub);font-weight:400;font-size:18px"'}>${has?esc(v||'번역 실패'):'…'}</p>${has&&v?`<div class="bk">${cur.bk[c]?'역번역: '+esc(cur.bk[c]):`<button type="button" data-bk="${c}">역번역으로 확인</button>`}</div>`:''}</div>`;
+    }).join('');
   }
   function err(m){$('err').textContent=m||''}
 
   function connect(){
     if(unsub)unsub();
-    for(const k in joined)delete joined[k];
+    joined.clear();
     drawJoined();
     hist=[];
     unsub=sub(topic()+'/q',m=>{
-      if(m.t==='hi'&&L(m.l)){(joined[m.l]??=new Set()).add(m.w);drawJoined();if(!on.includes(m.l)){on=LANGS.map(l=>l.c).filter(c=>c===m.l||on.includes(c));st.set('on',on);drawChips()}}
+      if(m.t==='bye'){joined.delete(m.w);drawJoined()}
+      else if(m.t==='hi'&&L(m.l)){joined.set(m.w,{l:m.l,at:Date.now()});drawJoined();if(!on.includes(m.l)){on=LANGS.map(l=>l.c).filter(c=>c===m.l||on.includes(c));st.set('on',on);drawChips()}}
       else if(m.t==='ack'){((acks[m.id]??={})[m.l]??=new Set()).add(m.w);drawLog()}
       else if(m.t==='ask')onAsk(m);
     });
@@ -411,35 +425,36 @@ if(!ROOM){
     for(const [a,b] of gl)if(a&&b)r=r.split(a).join(b);
     return r;
   }
+  // 문장마다 따로 처리(앞 문장이 번역 중이어도 다음 문장을 버리지 않음).
+  // 언어별로 번역이 끝나는 대로 바로 근로자 폰에 보냄.
   async function send(text){
     text=(text||'').trim().slice(0,600);
-    if(!text||busy)return;
+    if(!text)return;
     if(!on.length){err('번역할 언어를 하나 이상 켜 주세요.');return}
-    busy=true;err('');$('send').disabled=true;
+    err('');
     const k2=applyGl(text);
     const dw=$('dwords').value.split(',').map(s=>s.trim()).filter(Boolean);
     const d=dw.filter(w=>text.includes(w)||k2.includes(w));
-    const id=rid(8);
-    cur={id,ko:text,k2,d,tr:Object.fromEntries(on.map(c=>[c,'번역 중…'])),bk:{},sending:true,t:now()};
-    drawCur();
-    const res=await Promise.all(on.map(c=>translate(k2,'ko',c).then(r=>[c,r]).catch(()=>[c,''])));
-    cur.tr=Object.fromEntries(res);
+    const id=rid(8),ts=Date.now();
     const ack=$('askAck').checked||d.length>0;
-    const msg={t:'say',id,ko:text,d,ack,ts:Date.now(),tr:cur.tr};
-    try{
-      await pub(topic()+'/say',{...msg,mid:id});
-      hist.push(msg);hist=hist.slice(-15);
-      pub(topic()+'/hist',{t:'hist',items:hist},true).catch(()=>{}); // 늦게 들어온 근로자용
-      cur.sending=false;
-      log.push({id,t:now(),ko:text,d,ack});if(log.length>500)log=log.slice(-500);st.set('log',log);drawLog();
-      $('src').value='';
-      const failed=res.filter(([,v])=>!v).map(([c])=>L(c).ko);
-      if(failed.length)err('번역 실패: '+failed.join(', ')+(engUsed.quota?' (무료 번역 하루 한도 초과. 설정에 이메일을 넣으면 늘어납니다)':''));
-    }catch(e){
-      cur.sending=false;
-      err('전송 실패: 전달 서버에 연결되지 않았습니다. 인터넷 연결을 확인하고 잠시 뒤 다시 눌러 주세요.');
-    }
-    busy=false;$('send').disabled=false;drawCur();
+    const me={id,ko:text,k2,d,tr:{},bk:{},left:on.length,t:now()};
+    cur=me;drawCur();
+    if($('src').value.trim()===text)$('src').value='';
+    log.push({id,t:now(),ko:text,d,ack});if(log.length>500)log=log.slice(-500);st.set('log',log);drawLog();
+    let sentFail=false;
+    await Promise.all(on.map(async c=>{
+      let v='';
+      try{v=await translate(k2,'ko',c)}catch{}
+      me.tr[c]=v;me.left--;
+      if(cur===me)drawCur();
+      if(v)try{await pub(topic()+'/say',{t:'say',id,ko:text,d,ack,ts,tr:{[c]:v}})}catch{sentFail=true}
+    }));
+    hist=hist.filter(h=>h.id!==id).concat({t:'say',id,ko:text,d,ack,ts,tr:me.tr}).sort((a,b)=>a.ts-b.ts).slice(-15);
+    pub(topic()+'/hist',{t:'hist',items:hist},true).catch(()=>{}); // 늦게 들어온 근로자용
+    const failed=on.filter(c=>!me.tr[c]).map(c=>L(c).ko);
+    if(sentFail)err('전송 실패: 전달 서버에 연결되지 않았습니다. 인터넷 연결을 확인하고 잠시 뒤 다시 보내 주세요.');
+    else if(failed.length)err('번역 실패: '+failed.join(', ')+(engUsed.quota?' (무료 번역 하루 한도 초과. 설정에 이메일을 넣으면 늘어납니다)':''));
+    if(cur===me)drawCur();
     $('engine').textContent='최근 번역 엔진: '+on.map(c=>`${L(c).ko} ${engUsed[c]||'-'}`).join(', ');
   }
 
@@ -490,6 +505,9 @@ if(!ROOM){
   $('mmEmail').addEventListener('input',()=>st.set('email',$('mmEmail').value.trim()));
   $('fs').addEventListener('change',()=>{st.set('fs',$('fs').value);drawCur()});
 
+  // 크롬 내장 번역기를 미리 준비 (준비되면 언어당 0.1초 정도)
+  const warm=()=>{for(const c of on){trChrome('안전','ko',c).catch(()=>{});trChrome('ok',c,'ko').catch(()=>{})}};
+  warm();addEventListener('pointerdown',warm,{once:true});
   busStart();drawQR();drawChips();drawPresets();drawGl();drawLog();drawQs();drawJoined();connect();
   if(!SR)$('mic').title='Chrome/Edge에서만 음성 인식 가능';
 }
@@ -500,7 +518,10 @@ else{
   $('worker').classList.remove('hidden');
   const topic='dtbm/'+ROOM;
   busStart();
-  onUp.push(()=>{if(lang)pub(topic+'/q',{t:'hi',l:lang,w:me}).catch(()=>{})});
+  const hi=()=>{if(lang&&!$('feed').classList.contains('hidden'))pub(topic+'/q',{t:'hi',l:lang,w:me}).catch(()=>{})};
+  onUp.push(hi);
+  setInterval(()=>{if(document.visibilityState==='visible')hi()},30e3); // 30초마다 "접속 중" 신호
+  addEventListener('pagehide',()=>{try{pub(topic+'/q',{t:'bye',w:me})}catch{}});
   const me=st.get('me',null)||rid(8);st.set('me',me);
   let lang=st.get('lang',null);
   const msgs=new Map();
@@ -554,7 +575,12 @@ else{
     if(m.t!=='say')return;
     if(Date.now()-m.ts>3*3600e3)return;
     const ex=msgs.get(m.id);
-    if(ex){Object.assign(ex.tr,m.tr);drawMsgs();return}
+    if(ex){
+      const had=!!ex.tr[lang];
+      Object.assign(ex.tr,m.tr);
+      if(!had&&ex.tr[lang]){drawMsgs();if(Date.now()-ex.ts<60e3&&$('autoplay').checked)speak(ex.tr[lang],L(lang).sr,true)}
+      return;
+    }
     const d=new Date(m.ts),p=n=>String(n).padStart(2,'0');
     const item={...m,time:`${p(d.getHours())}:${p(d.getMinutes())}`,acked:st.get('ack-'+m.id,false)};
     msgs.set(m.id,item);
@@ -563,7 +589,7 @@ else{
     const fresh=Date.now()-m.ts<60e3;
     if(fresh){
       if(m.d&&m.d.length&&navigator.vibrate)navigator.vibrate([300,120,300]);
-      if($('autoplay').checked&&m.tr[lang])speak(m.tr[lang],L(lang).sr);
+      if($('autoplay').checked&&m.tr[lang])speak(m.tr[lang],L(lang).sr,true);
     }
   }
   async function start(){
