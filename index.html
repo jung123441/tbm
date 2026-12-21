@@ -200,6 +200,7 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
 <script>
 {
 /* ---------- 공통 ---------- */
@@ -222,27 +223,40 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const st={get(k,d){try{const v=localStorage.getItem('qtr-'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('qtr-'+k,JSON.stringify(v))}catch{}}};
 const rid=n=>{const a='abcdefghjkmnpqrstuvwxyz23456789',b=new Uint8Array(n);crypto.getRandomValues(b);return [...b].map(x=>a[x%a.length]).join('')};
 const now=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${p(d.getHours())}:${p(d.getMinutes())}`};
-const NTFY='https://ntfy.sh/';
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const WARN='<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></svg>';
 const SPK='<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>';
 function status(s,t){$('dot').className='dot '+(s||'');$('stTx').textContent=t}
 
-async function pub(topic,obj){
-  const r=await fetch(NTFY+topic,{method:'POST',body:JSON.stringify(obj)});
-  if(!r.ok)throw new Error(r.status===429?'limit':'http'+r.status);
+/* 실시간 전달: 무료 공개 MQTT 서버 2곳에 동시에 보내고 받음 (한쪽이 끊겨도 동작) */
+const isW=location.search.includes('r=');
+const subs=new Map(); // topic -> fn
+const seen=new Set();
+const clients=[];
+const onUp=[]; // 연결될 때마다 실행
+function upd(){const n=clients.filter(c=>c.connected).length;status(n?'on':'bad',isW?(n?'●':'…'):(n?`연결됨 (${n}/${clients.length})`:'연결 끊김, 다시 연결 중'))}
+function busStart(){
+  if(!window.mqtt){status('bad',isW?'×':'전달 모듈을 불러오지 못했습니다');return}
+  for(const url of BROKERS){
+    const c=mqtt.connect(url,{clientId:'dtbm_'+rid(10),clean:true,reconnectPeriod:3000,connectTimeout:8000,keepalive:30});
+    c.on('connect',()=>{for(const t of subs.keys())c.subscribe(t);upd();for(const f of onUp)try{f()}catch{}});
+    c.on('close',upd);c.on('offline',upd);c.on('error',()=>{});
+    c.on('message',(t,p)=>{try{const m=JSON.parse(p.toString());const k=t+'|'+(m.mid||'');if(m.mid){if(seen.has(k))return;seen.add(k);if(seen.size>3000)seen.clear()}const fn=subs.get(t);fn&&fn(m)}catch{}});
+    clients.push(c);
+  }
+  upd();
 }
-function sub(topic,since,fn){
-  const seen=new Set();
-  let es;
-  const open=()=>{
-    es=new EventSource(`${NTFY}${topic}/sse?since=${since}`);
-    es.onopen=()=>status('on',location.search.includes('r=')?'●':'연결됨');
-    es.onerror=()=>status('bad',location.search.includes('r=')?'…':'연결 끊김, 다시 연결 중');
-    es.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.event!=='message'||seen.has(d.id))return;seen.add(d.id);fn(JSON.parse(d.message))}catch{}};
-  };
-  open();
-  return ()=>es&&es.close();
+async function pub(topic,obj,retain=false){
+  const live=clients.filter(c=>c.connected);
+  if(!live.length)throw new Error('offline');
+  const s=JSON.stringify({...obj,mid:obj.mid||rid(10)});
+  for(const c of live)c.publish(topic,s,{qos:0,retain});
+}
+function sub(topic,fn){
+  subs.set(topic,fn);
+  for(const c of clients)if(c.connected)c.subscribe(topic);
+  return ()=>{subs.delete(topic);for(const c of clients)if(c.connected)c.unsubscribe(topic)};
 }
 
 /* 번역: 크롬 내장 번역 → MyMemory → 구글 */
@@ -322,7 +336,8 @@ if(!ROOM){
   const joined={};      // lang -> Set(worker)
   const acks={};        // msgId -> {lang:Set}
   let unsub=null,rec=null,recOn=false,busy=false;
-  const topic=()=>'dtbm-'+room;
+  const topic=()=>'dtbm/'+room;
+  let hist=[];
   const link=()=>location.origin+location.pathname+'?r='+room;
   $('dwords').value=st.get('dw',DW0);
   $('mmEmail').value=st.get('email','');
@@ -371,13 +386,15 @@ if(!ROOM){
     if(unsub)unsub();
     for(const k in joined)delete joined[k];
     drawJoined();
-    unsub=sub(topic()+'-q','3h',m=>{
+    hist=[];
+    unsub=sub(topic()+'/q',m=>{
       if(m.t==='hi'&&L(m.l)){(joined[m.l]??=new Set()).add(m.w);drawJoined();if(!on.includes(m.l)){on=LANGS.map(l=>l.c).filter(c=>c===m.l||on.includes(c));st.set('on',on);drawChips()}}
       else if(m.t==='ack'){((acks[m.id]??={})[m.l]??=new Set()).add(m.w);drawLog()}
       else if(m.t==='ask')onAsk(m);
     });
-    pub(topic(),{t:'start',ts:Date.now()}).catch(()=>{});
+    pub(topic()+'/say',{t:'start',ts:Date.now()}).catch(()=>{});
   }
+  onUp.push(()=>pub(topic()+'/say',{t:'start',ts:Date.now()}).catch(()=>{}));
   async function onAsk(m){
     if(m.ts&&Date.now()-m.ts>3*3600e3)return;
     if(qs.some(q=>q.id===m.id))return;
@@ -410,11 +427,9 @@ if(!ROOM){
     const ack=$('askAck').checked||d.length>0;
     const msg={t:'say',id,ko:text,d,ack,ts:Date.now(),tr:cur.tr};
     try{
-      const size=new Blob([JSON.stringify(msg)]).size;
-      if(size<3800)await pub(topic(),msg);
-      else{ // 길면 언어별로 나눠 보냄
-        for(const [c,v] of res)await pub(topic(),{...msg,tr:{[c]:v}});
-      }
+      await pub(topic()+'/say',{...msg,mid:id});
+      hist.push(msg);hist=hist.slice(-15);
+      pub(topic()+'/hist',{t:'hist',items:hist},true).catch(()=>{}); // 늦게 들어온 근로자용
       cur.sending=false;
       log.push({id,t:now(),ko:text,d,ack});if(log.length>500)log=log.slice(-500);st.set('log',log);drawLog();
       $('src').value='';
@@ -422,7 +437,7 @@ if(!ROOM){
       if(failed.length)err('번역 실패: '+failed.join(', ')+(engUsed.quota?' (무료 번역 하루 한도 초과. 설정에 이메일을 넣으면 늘어납니다)':''));
     }catch(e){
       cur.sending=false;
-      err(e.message==='limit'?'전송 한도에 걸렸습니다. 1분쯤 뒤 다시 보내 주세요.':'전송 실패. 인터넷 연결을 확인하고 다시 눌러 주세요.');
+      err('전송 실패: 전달 서버에 연결되지 않았습니다. 인터넷 연결을 확인하고 잠시 뒤 다시 눌러 주세요.');
     }
     busy=false;$('send').disabled=false;drawCur();
     $('engine').textContent='최근 번역 엔진: '+on.map(c=>`${L(c).ko} ${engUsed[c]||'-'}`).join(', ');
@@ -475,7 +490,7 @@ if(!ROOM){
   $('mmEmail').addEventListener('input',()=>st.set('email',$('mmEmail').value.trim()));
   $('fs').addEventListener('change',()=>{st.set('fs',$('fs').value);drawCur()});
 
-  drawQR();drawChips();drawPresets();drawGl();drawLog();drawQs();drawJoined();connect();
+  busStart();drawQR();drawChips();drawPresets();drawGl();drawLog();drawQs();drawJoined();connect();
   if(!SR)$('mic').title='Chrome/Edge에서만 음성 인식 가능';
 }
 
@@ -483,7 +498,9 @@ if(!ROOM){
 else{
   document.body.classList.add('w');
   $('worker').classList.remove('hidden');
-  const topic='dtbm-'+ROOM;
+  const topic='dtbm/'+ROOM;
+  busStart();
+  onUp.push(()=>{if(lang)pub(topic+'/q',{t:'hi',l:lang,w:me}).catch(()=>{})});
   const me=st.get('me',null)||rid(8);st.set('me',me);
   let lang=st.get('lang',null);
   const msgs=new Map();
@@ -532,7 +549,8 @@ else{
     }).join('');
   }
   function onMsg(m){
-    if(m.t==='start'){setTimeout(()=>pub(topic+'-q',{t:'hi',l:lang,w:me}).catch(()=>{}),Math.random()*8000);return}
+    if(m.t==='start'){setTimeout(()=>pub(topic+'/q',{t:'hi',l:lang,w:me}).catch(()=>{}),Math.random()*5000);return}
+    if(m.t==='hist'){(m.items||[]).forEach(onMsg);return}
     if(m.t!=='say')return;
     if(Date.now()-m.ts>3*3600e3)return;
     const ex=msgs.get(m.id);
@@ -552,12 +570,12 @@ else{
     $('pick').classList.add('hidden');$('feed').classList.remove('hidden');
     try{wake=await navigator.wakeLock?.request('screen')}catch{}
     loadUI();
-    if(!unsub)unsub=sub(topic,'30m',onMsg);
-    pub(topic+'-q',{t:'hi',l:lang,w:me}).catch(()=>{});
+    if(!unsub){unsub=sub(topic+'/say',onMsg);sub(topic+'/hist',onMsg)}
+    pub(topic+'/q',{t:'hi',l:lang,w:me}).catch(()=>{});
   }
   async function sendAsk(text,q){
     const id=rid(8);
-    try{await pub(topic+'-q',q?{t:'ask',id,l:lang,w:me,q,ts:Date.now()}:{t:'ask',id,l:lang,w:me,x:text.slice(0,400),ts:Date.now()});$('wtx').value='';$('wtx').placeholder=UI.sent+' ✓'}
+    try{await pub(topic+'/q',q?{t:'ask',id,l:lang,w:me,q,ts:Date.now()}:{t:'ask',id,l:lang,w:me,x:text.slice(0,400),ts:Date.now()});$('wtx').value='';$('wtx').placeholder=UI.sent+' ✓'}
     catch{$('wtx').placeholder='× retry'}
   }
   function wmic(){
@@ -573,7 +591,7 @@ else{
     const b=e.target.closest('button');if(!b)return;
     if(b.dataset.l){lang=b.dataset.l;st.set('lang',lang);start();return}
     if(b.dataset.say){const m=msgs.get(b.dataset.say);if(m)speak(m.tr[lang]||m.ko,m.tr[lang]?L(lang).sr:'ko-KR');return}
-    if(b.dataset.ack){const m=msgs.get(b.dataset.ack);if(!m)return;m.acked=true;st.set('ack-'+m.id,true);drawMsgs();pub(topic+'-q',{t:'ack',id:m.id,l:lang,w:me}).catch(()=>{m.acked=false;drawMsgs()});return}
+    if(b.dataset.ack){const m=msgs.get(b.dataset.ack);if(!m)return;m.acked=true;st.set('ack-'+m.id,true);drawMsgs();pub(topic+'/q',{t:'ack',id:m.id,l:lang,w:me}).catch(()=>{m.acked=false;drawMsgs()});return}
     if(b.dataset.q){sendAsk('',b.dataset.q);b.style.opacity=.5;setTimeout(()=>b.style.opacity='',1500);return}
     switch(b.id){
       case 'chg':$('feed').classList.add('hidden');$('pick').classList.remove('hidden');break;
