@@ -550,8 +550,8 @@ if(!ROOM){
   const pOut=o=>pub(mt()+'/pptx',o).catch(()=>{});
   function pOn(m){
     pAt=Date.now();delete $('pSt').dataset.w;
-    if(m.t==='ping'||m.t==='hello'){pShow=!!m.show;if(!m.show)pSlide=null;else if(m.id&&(!pSlide||pSlide.id!==m.id)&&m.lines){pSlide={id:m.id,n:m.n,lines:m.lines.slice(0,20).map(x=>String(x).slice(0,300))};pTrans()}}
-    else if(m.t==='slide'){pShow=true;if(pSlide&&pSlide.id===m.id){pTrans();pDraw();return}pSlide={id:m.id,n:m.n,lines:(m.lines||[]).slice(0,20).map(x=>String(x).slice(0,300))};pTrans()}
+    if(m.t==='ping'||m.t==='hello'){pShow=!!m.show;if(!m.show)pSlide=null;else if(m.id&&(!pSlide||pSlide.id!==m.id)&&m.lines){pSlide={id:m.id,n:m.n,lines:m.lines.slice(0,45).map(x=>String(x).slice(0,300))};pTrans()}}
+    else if(m.t==='slide'){pShow=true;if(pSlide&&pSlide.id===m.id){pTrans();pDraw();return}pSlide={id:m.id,n:m.n,lines:(m.lines||[]).slice(0,45).map(x=>String(x).slice(0,300))};pTrans()}
     else if(m.t==='want'&&pSlide){pTrans()}
     else if(m.t==='bye'){pAt=0;pSlide=null}
     pDraw();
