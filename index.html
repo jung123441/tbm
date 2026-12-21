@@ -62,7 +62,7 @@ svg.i{width:24px;height:24px;flex:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .chip{min-height:36px;padding:4px 12px;border-radius:18px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:14px}
 .chip[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}
-.speak{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:stretch}
+.speak{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:stretch}
 .mic{width:88px;border-radius:8px;border:0;background:var(--navy);color:#fff;font-weight:700;display:grid;place-items:center;padding:8px}
 .mic svg{width:32px;height:32px}
 .mic.on{background:var(--red)}
@@ -198,18 +198,18 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
     <div>
       <div class="chips" id="chips" aria-label="번역할 언어"></div>
       <div class="speak">
-        <button class="mic" id="mic" type="button" aria-label="말하기">
+        <button class="mic hidden" id="mic" type="button" aria-label="말하기">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
           <span id="micTx">말하기</span>
         </button>
         <div>
-          <textarea id="src" placeholder="한국어로 말하거나 입력하세요 (Ctrl+Enter 전송)"></textarea>
+          <textarea id="src" placeholder="한국어로 입력하세요 (Ctrl+Enter 전송). 말로 하려면 오른쪽 아래 마이크(관리자 폰)"></textarea>
           <p class="live" id="live"></p>
         </div>
         <button class="pri" id="send" type="button">전송</button>
       </div>
       <div class="opts">
-        <label><input type="checkbox" id="auto" checked> 말이 끝나면 바로 전송</label>
+        <label class="hidden"><input type="checkbox" id="auto" checked> 말이 끝나면 바로 전송</label>
         <label><input type="checkbox" id="askAck"> 이해 확인 받기</label>
         <label>글자 크기
           <select id="fs"><option value="20px">작게</option><option value="26px" selected>보통</option><option value="34px">크게</option><option value="44px">아주 크게</option></select>
@@ -276,16 +276,16 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
     <span id="gmicTx">눌러서 말하기</span>
   </button>
   <p class="live" id="glive" style="font-size:18px"></p>
-  <div class="gsend">
+  <div class="gsend hidden">
     <input id="gtx" placeholder="글자로 보내기" autocomplete="off">
     <button class="pri" id="gsend" type="button">전송</button>
   </div>
-  <h3>근로자 질문</h3>
-  <div class="qs" id="gqs" style="max-height:220px"><div class="muted">근로자가 보낸 질문이 여기에 뜹니다.</div></div>
+  <div class="hidden"><h3>근로자 질문</h3></div>
+  <div class="qs hidden" id="gqs"><div class="muted">근로자가 보낸 질문이 여기에 뜹니다.</div></div>
   <h3>자주 쓰는 문장</h3>
   <div class="pre" id="gpre"></div>
-  <h3>보낸 말</h3>
-  <div class="log" id="glog"><div class="muted">아직 보낸 말이 없습니다.</div></div>
+  <div class="hidden"><h3>보낸 말</h3></div>
+  <div class="log hidden" id="glog"><div class="muted">아직 보낸 말이 없습니다.</div></div>
 </main>
 
 <!-- ===== 근로자 화면 ===== -->
@@ -715,8 +715,8 @@ else if(MKEY){
     pcAt=Date.now();
     if(m.pre)drawG(m.pre);
     if(m.t==='st'){gN=m.n||0;gqs=(m.qs||[]).slice().reverse();if(!glog.length)glog=(m.log||[]).slice().reverse().map(e=>({...e,ok:0,all:0,old:1}))}
-    if(m.t==='q'){gqs=[m.q,...gqs.filter(x=>x.id!==m.q.id)];if(navigator.vibrate)navigator.vibrate(m.q.u?[300,100,300]:150)}
-    if(m.t==='sent'){const e=glog.find(x=>x.ok<0&&x.ko===m.e.ko);if(e){e.ok=m.e.ok;e.all=m.e.all}else glog.unshift(m.e)}
+    if(m.t==='q'){gqs=[m.q,...gqs.filter(x=>x.id!==m.q.id)];}
+    if(m.t==='sent'){$('glive').textContent=`보냄: ${m.e.ko} (${m.e.ok}/${m.e.all}개 언어)`;const e=glog.find(x=>x.ok<0&&x.ko===m.e.ko);if(e){e.ok=m.e.ok;e.all=m.e.all}else glog.unshift(m.e)}
     gdraw();
   });
   const ping=()=>pub(base+'/in',{t:'hi'}).catch(()=>{});
