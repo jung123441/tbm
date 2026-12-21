@@ -523,22 +523,35 @@ if(!ROOM){
     if(live)$('pSt').textContent=pShow?(pSlide?`슬라이드 ${pSlide.n} 번역 → ${actLangs().map(c=>L(c).ko).join(', ')||'접속한 근로자 없음'}`:'슬라이드 쇼 진행 중'):'PowerPoint 슬라이드 쇼를 시작하면 자막이 나옵니다';
   }
   setInterval(()=>{pDraw();if(pSlide&&Date.now()-pAt<25e3&&actLangs().join()!==pSent)pTrans()},5e3);
+  const pMemo=new Map(); // 슬라이드id|언어 -> 번역 약속 (같은 요청을 겹쳐 하지 않음)
+  async function pLines(s,c){
+    const k=s.id+'|'+c;
+    if(!pMemo.has(k)){
+      pMemo.set(k,(async()=>{
+        const src=s.lines.map(applyGl);
+        try{ // 한 번에 번역해서 줄로 나눔 (빠름)
+          const r=(await translate(src.join('\n'),'ko',c)).split('\n').map(x=>x.trim()).filter(Boolean);
+          if(r.length===src.length)return r;
+        }catch{}
+        return Promise.all(src.map(x=>translate(x,'ko',c).catch(()=>x)));
+      })().catch(e=>{pMemo.delete(k);throw e}));
+      if(pMemo.size>200)pMemo.delete(pMemo.keys().next().value);
+    }
+    return pMemo.get(k);
+  }
   async function pTrans(){
     const s=pSlide;if(!s)return;
     const ls=actLangs();pSent=ls.join();
     pOut({t:'langs',id:s.id,langs:ls.map(c=>({c,n:L(c).n,ko:L(c).ko}))});
     await Promise.all(ls.map(async c=>{
-      try{
-        const lines=await Promise.all(s.lines.map(x=>translate(applyGl(x),'ko',c).catch(()=>x)));
-        if(pSlide===s)pOut({t:'tr',id:s.id,l:c,lines});
-      }catch{}
+      try{const lines=await pLines(s,c);if(pSlide&&pSlide.id===s.id)pOut({t:'tr',id:s.id,l:c,lines})}catch{}
     }));
   }
   const pOut=o=>pub(mt()+'/pptx',o).catch(()=>{});
   function pOn(m){
     pAt=Date.now();delete $('pSt').dataset.w;
     if(m.t==='ping'||m.t==='hello'){pShow=!!m.show;if(!m.show)pSlide=null;else if(m.id&&(!pSlide||pSlide.id!==m.id)&&m.lines){pSlide={id:m.id,n:m.n,lines:m.lines.slice(0,20).map(x=>String(x).slice(0,300))};pTrans()}}
-    else if(m.t==='slide'){pShow=true;pSlide={id:m.id,n:m.n,lines:(m.lines||[]).slice(0,20).map(x=>String(x).slice(0,300))};pTrans()}
+    else if(m.t==='slide'){pShow=true;if(pSlide&&pSlide.id===m.id){pTrans();pDraw();return}pSlide={id:m.id,n:m.n,lines:(m.lines||[]).slice(0,20).map(x=>String(x).slice(0,300))};pTrans()}
     else if(m.t==='want'&&pSlide){pTrans()}
     else if(m.t==='bye'){pAt=0;pSlide=null}
     pDraw();
