@@ -26,7 +26,7 @@ h1{font-size:clamp(22px,2.8vw,30px);margin:0;font-weight:800;line-height:1.1;col
 header .st{font-size:13px;color:var(--sub);display:flex;align-items:center;gap:6px}
 .dot{width:9px;height:9px;border-radius:50%;background:#aaa;display:inline-block}
 .dot.on{background:#27AE60}.dot.bad{background:var(--red)}
-main{width:100%;max-width:1400px;margin:0 auto;padding:18px max(16px,3vw) 32px;flex:1}
+main{width:100%;max-width:1880px;margin:0 auto;padding:18px max(16px,3vw) 32px;flex:1}
 footer{display:flex;align-items:center;gap:12px;padding:12px max(16px,3vw) calc(12px + env(safe-area-inset-bottom,0px));color:var(--sub);font-size:13px}
 footer img{height:26px;width:auto}
 
@@ -106,6 +106,15 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
 .mst{margin:0;font-weight:800;color:var(--red);font-size:16px}
 .mst.on{color:var(--ok)}
 @media(max-width:560px){.mbox{grid-template-columns:1fr;justify-items:center}}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+.side{position:sticky;top:12px;background:var(--sky);border-radius:8px;padding:14px;display:flex;flex-direction:column;max-height:calc(100vh - 24px)}
+.side .qs{max-height:none;flex:1;overflow:auto}
+.qn{background:var(--red);color:#fff;border-radius:12px;padding:0 9px;font-size:13px;line-height:22px}
+.qn:empty{display:none}
+.qs div.new{animation:fl 2.5s}
+@keyframes fl{0%,40%{background:#ffe9a8}}
+@media(prefers-reduced-motion:reduce){.qs div.new{animation:none}}
+@media(max-width:1200px){.layout{grid-template-columns:1fr}.side{position:static;max-height:none;order:-1}.side .qs{max-height:260px}.lmain{display:contents}.top{order:-2}}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
 @media(max-width:760px){.top{grid-template-columns:1fr}.speak{grid-template-columns:1fr}.mic{width:100%;grid-auto-flow:column;min-height:56px}}
 
@@ -168,6 +177,8 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
 
 <!-- ===== 관리자 화면 ===== -->
 <main id="host" class="hidden">
+ <div class="layout">
+ <div class="lmain">
   <div class="top">
     <div class="qrbox">
       <p class="qrt">근로자 접속 QR</p>
@@ -223,10 +234,6 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
 
   <div class="two">
     <div>
-      <h3>근로자 질문</h3>
-      <div class="qs" id="qs"><div class="muted">근로자가 보낸 질문이 한국어로 표시됩니다.</div></div>
-    </div>
-    <div>
       <h3>보낸 내용과 이해 확인</h3>
       <div class="log" id="log"><div class="muted">보낸 말이 시간순으로 쌓입니다.</div></div>
       <div class="bar"><button class="btn" id="copyLog" type="button">기록 복사</button><button class="btn" id="clearLog" type="button">기록 지우기</button><span class="muted" id="copied"></span></div>
@@ -244,14 +251,17 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
       <h3>설정</h3>
       <p class="muted">위험 단어 (쉼표로 구분). 이 단어가 들어간 말은 근로자 폰에 빨간 경고와 진동으로 표시되고, 이해 확인을 자동으로 요청합니다.</p>
       <textarea id="dwords" style="min-height:70px"></textarea>
-      <p class="muted" style="margin-top:12px">번역 사용량 늘리기 (선택): MyMemory 무료 번역은 하루 5,000자까지입니다. 이메일 주소를 넣으면 하루 50,000자로 늘어납니다. 주소는 이 PC에만 저장됩니다.</p>
-      <input id="mmEmail" type="email" placeholder="example@company.com">
-      <p class="muted" id="engine"></p>
       <p class="muted" style="margin-top:12px">자주 쓰는 문장 (한 줄에 한 문장, #으로 시작하는 줄은 묶음 이름). 관리자 폰에도 같이 나옵니다.</p>
       <textarea id="preTx" style="min-height:220px;font-size:15px"></textarea>
       <div class="bar"><button class="btn" id="preReset" type="button">문장 기본값으로</button></div>
     </div>
   </div>
+ </div>
+ <aside class="side">
+  <h3>근로자 질문 <span class="qn" id="qn"></span></h3>
+  <div class="qs" id="qs"><div class="muted">근로자가 보낸 질문이 한국어로 표시됩니다.</div></div>
+ </aside>
+ </div>
 </main>
 
 <!-- ===== 관리자 폰(무선 마이크) 화면 ===== -->
@@ -491,7 +501,6 @@ if(!ROOM){
     });
   }
   $('dwords').value=st.get('dw',DW0);
-  $('mmEmail').value=st.get('email','');
   $('fs').value=st.get('fs','26px');
 
   function drawQR(){
@@ -509,7 +518,7 @@ if(!ROOM){
     const e=Object.entries(cnt);
     $('joined').innerHTML=e.length?'<span class="muted" style="border:0">지금 접속</span>'+e.map(([c,n])=>`<span>${esc(L(c)?.ko||c)} ${n}명</span>`).join(''):'<span class="muted" style="border:0">지금 접속한 근로자가 없습니다</span>';
   }
-  setInterval(drawJoined,15e3);
+  setInterval(()=>{drawJoined();if($('qn').textContent)drawQs()},15e3);
   let preTxt=st.get('pre',PRE0),PRE=[];
   function drawPresets(){const r=preHTML(parsePre(preTxt),'data-p');$('presets').innerHTML=r.html;PRE=r.flat;$('preTx').value=preTxt}
   function drawGl(){$('gl').innerHTML=gl.map((g,i)=>`<div class="gl"><input data-g="${i}" data-k="0" value="${esc(g[0])}" aria-label="현장 말"><input data-g="${i}" data-k="1" value="${esc(g[1])}" aria-label="바꿀 말"><button class="btn" type="button" data-del="${i}" aria-label="삭제">×</button></div>`).join('')}
@@ -521,8 +530,11 @@ if(!ROOM){
   function drawLog(){
     $('log').innerHTML=log.length?log.slice().reverse().map(e=>`<div><time>${esc(e.t)}</time>${esc(e.ko)}<span class="muted">${e.d&&e.d.length?' · 위험: '+esc(e.d.join(', ')):''}${e.ack?' · 확인 요청':''}${esc(ackTx(e.id))}</span></div>`).join(''):'<div class="muted">보낸 말이 시간순으로 쌓입니다.</div>';
   }
+  let qsNewId=null;
   function drawQs(){
-    $('qs').innerHTML=qs.length?qs.slice().reverse().map(q=>`<div class="${q.u?'u':''}"><time>${esc(q.t)}</time><span class="muted">${esc(L(q.l)?.ko||q.l)}</span><b>${esc(q.ko)}</b>${q.o?`<span class="muted">원문: ${esc(q.o)}</span>`:''}</div>`).join(''):'<div class="muted">근로자가 보낸 질문이 한국어로 표시됩니다.</div>';
+    const n=qs.filter(q=>q.at&&Date.now()-q.at<10*60e3).length; // 최근 10분 질문 수
+    $('qn').textContent=n?String(n):'';
+    $('qs').innerHTML=qs.length?qs.slice().reverse().map(q=>`<div class="${q.u?'u':''}${q.id===qsNewId?' new':''}"><time>${esc(q.t)}</time><span class="muted">${esc(L(q.l)?.ko||q.l)}</span><b>${esc(q.ko)}</b>${q.o?`<span class="muted">원문: ${esc(q.o)}</span>`:''}</div>`).join(''):'<div class="muted">근로자가 보낸 질문이 한국어로 표시됩니다.</div>';
   }
   let cur=null;
   function drawCur(){
@@ -560,10 +572,10 @@ if(!ROOM){
     let ko,o='';
     if(m.q&&QKO[m.q])ko=QKO[m.q];
     else{o=String(m.x||'').slice(0,400);try{ko=await translate(o,m.l,'ko')}catch{ko='(번역 실패) '+o}}
-    const q={id:m.id,t:now(),l:m.l,ko,o,u:m.q==='sick'};
+    const q={id:m.id,t:now(),at:Date.now(),l:m.l,ko,o,u:m.q==='sick'};qsNewId=m.id;
     qs.push(q);mOut({t:'q',q});
     if(qs.length>300)qs=qs.slice(-300);
-    st.set('qs',qs);drawQs();
+    st.set('qs',qs);drawQs();setTimeout(()=>{qsNewId=null},3000);
   }
 
   function applyGl(t){
@@ -599,10 +611,10 @@ if(!ROOM){
     pub(topic()+'/hist',{t:'hist',items:hist},true).catch(()=>{}); // 늦게 들어온 근로자용
     const failed=on.filter(c=>!me.tr[c]).map(c=>L(c).ko);
     if(sentFail)err('전송 실패: 전달 서버에 연결되지 않았습니다. 인터넷 연결을 확인하고 잠시 뒤 다시 보내 주세요.');
-    else if(failed.length)err('번역 실패: '+failed.join(', ')+(engUsed.quota?' (무료 번역 하루 한도 초과. 설정에 이메일을 넣으면 늘어납니다)':''));
+    else if(failed.length)err('번역 실패: '+failed.join(', ')+(engUsed.quota?' (예비 번역 하루 한도 초과. PC Chrome을 최신으로 업데이트해 주세요)':''));
     if(cur===me)drawCur();
     mOut({t:'sent',e:{id,t:me.t,ko:text,ok:on.length-failed.length,all:on.length}});
-    $('engine').textContent='최근 번역 엔진: '+on.map(c=>`${L(c).ko} ${engUsed[c]||'-'}`).join(', ');
+    // (번역 엔진 표시는 각 언어 카드 오른쪽 위에 나옴)
   }
 
   function micToggle(){
@@ -655,7 +667,6 @@ if(!ROOM){
   $('src').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send($('src').value)}});
   $('dwords').addEventListener('input',()=>st.set('dw',$('dwords').value));
   let preT=0;$('preTx').addEventListener('input',()=>{preTxt=$('preTx').value;st.set('pre',preTxt);const r=preHTML(parsePre(preTxt),'data-p');$('presets').innerHTML=r.html;PRE=r.flat;clearTimeout(preT);preT=setTimeout(()=>mOut({t:'pre',pre:preTxt}),1500)});
-  $('mmEmail').addEventListener('input',()=>st.set('email',$('mmEmail').value.trim()));
   $('fs').addEventListener('change',()=>{st.set('fs',$('fs').value);drawCur()});
 
   // 크롬 내장 번역기를 미리 준비 (준비되면 언어당 0.1초 정도)
