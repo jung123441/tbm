@@ -103,7 +103,7 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
 .gl input{font-size:15px;padding:8px 10px}
 .glbox{max-height:420px;overflow:auto;padding-right:4px}
 .mbtn{margin-inline-start:auto;display:flex;align-items:center;gap:6px;color:var(--navy);font-weight:700;border-color:var(--navy)}
-.mbtn[aria-expanded=true]{background:var(--navy);color:#fff}
+.mbtn[aria-expanded=true],.mbtn.on{background:var(--navy);color:#fff}
 .mbox{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;background:var(--sky);border-radius:8px;padding:14px;margin:6px 0 10px}
 #mqr{background:#fff;padding:8px;border-radius:6px;line-height:0}
 .mst{margin:0;font-weight:800;color:var(--red);font-size:16px}
@@ -215,8 +215,10 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
         <label>글자 크기
           <select id="fs"><option value="20px">작게</option><option value="26px" selected>보통</option><option value="34px">크게</option><option value="44px">아주 크게</option></select>
         </label>
-        <button class="btn mbtn" id="mShow" type="button" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>마이크</button>
+        <button class="btn mbtn" id="pShow" type="button" title="PowerPoint 슬라이드 쇼 글자를 접속한 근로자 언어로 빔 화면 아래에 자막으로 띄웁니다"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M7 20h10M12 16v4M7 12h6"/></svg><span id="pTx">화면 실시간 번역</span></button>
+        <button class="btn mbtn" id="mShow" style="margin-inline-start:0" type="button" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>마이크</button>
       </div>
+      <p class="muted hidden" id="pSt" style="margin:0 0 6px;text-align:end"></p>
       <div id="mBox" class="mbox hidden">
         <div id="mqr"></div>
         <div>
@@ -511,7 +513,38 @@ if(!ROOM){
   function mDraw(){const ok=Date.now()-mAt<75e3;$('mSt').textContent=ok?'관리자 폰: 연결됨':'관리자 폰: 연결 안 됨';$('mSt').classList.toggle('on',ok)}
   setInterval(mDraw,15e3);
   function mQR(){$('mqr').innerHTML='';if(window.QRCode)new QRCode($('mqr'),{text:mlink(),width:320,height:320,correctLevel:QRCode.CorrectLevel.M});$('mqr').querySelectorAll('img,canvas').forEach(e=>{e.style.width='160px';e.style.height='160px'})}
+  // 화면 실시간 번역: PC 프로그램(화면번역)이 보낸 슬라이드 글자를 접속 언어로 번역해 돌려줌
+  let punsub=null,pAt=0,pSlide=null,pSent='',pShow=false;
+  const actLangs=()=>{const lim=Date.now()-75e3,s=new Set();for(const v of joined.values())if(v.at>lim)s.add(v.l);return LANGS.map(l=>l.c).filter(c=>s.has(c))};
+  function pDraw(){
+    const live=Date.now()-pAt<25e3;
+    $('pShow').classList.toggle('on',live);$('pTx').textContent=live?'화면 번역 중':'화면 실시간 번역';
+    $('pSt').classList.toggle('hidden',!live&&!$('pSt').dataset.w);
+    if(live)$('pSt').textContent=pShow?(pSlide?`슬라이드 ${pSlide.n} 번역 → ${actLangs().map(c=>L(c).ko).join(', ')||'접속한 근로자 없음'}`:'슬라이드 쇼 진행 중'):'PowerPoint 슬라이드 쇼를 시작하면 자막이 나옵니다';
+  }
+  setInterval(()=>{pDraw();if(pSlide&&Date.now()-pAt<25e3&&actLangs().join()!==pSent)pTrans()},5e3);
+  async function pTrans(){
+    const s=pSlide;if(!s)return;
+    const ls=actLangs();pSent=ls.join();
+    pOut({t:'langs',id:s.id,langs:ls.map(c=>({c,n:L(c).n,ko:L(c).ko}))});
+    await Promise.all(ls.map(async c=>{
+      try{
+        const lines=await Promise.all(s.lines.map(x=>translate(applyGl(x),'ko',c).catch(()=>x)));
+        if(pSlide===s)pOut({t:'tr',id:s.id,l:c,lines});
+      }catch{}
+    }));
+  }
+  const pOut=o=>pub(mt()+'/pptx',o).catch(()=>{});
+  function pOn(m){
+    pAt=Date.now();delete $('pSt').dataset.w;
+    if(m.t==='ping'||m.t==='hello'){pShow=!!m.show;if(!m.show)pSlide=null;else if(m.id&&(!pSlide||pSlide.id!==m.id)&&m.lines){pSlide={id:m.id,n:m.n,lines:m.lines.slice(0,20).map(x=>String(x).slice(0,300))};pTrans()}}
+    else if(m.t==='slide'){pShow=true;pSlide={id:m.id,n:m.n,lines:(m.lines||[]).slice(0,20).map(x=>String(x).slice(0,300))};pTrans()}
+    else if(m.t==='want'&&pSlide){pTrans()}
+    else if(m.t==='bye'){pAt=0;pSlide=null}
+    pDraw();
+  }
   function mConnect(){
+    if(punsub)punsub();punsub=sub(mt()+'/ppt',pOn);
     if(munsub)munsub();
     munsub=sub(mt()+'/in',m=>{
       mAt=Date.now();mDraw();
@@ -668,6 +701,11 @@ if(!ROOM){
       case 'newRoom':
         if(!b.dataset.sure){b.dataset.sure=1;b.textContent='한 번 더 누르면 QR이 바뀝니다';setTimeout(()=>{delete b.dataset.sure;b.textContent='새 방 만들기'},4000);break}
         room=rid(10);st.set('room',room);mkey=rid(14);st.set('mkey',mkey);drawQR();mQR();connect();mConnect();b.textContent='새 방 만들기';delete b.dataset.sure;break;
+      case 'pShow':{
+        location.href='tbmtr://'+room+'/'+mkey; // PC 프로그램 실행 (처음 한 번은 Chrome이 열지 물어봄)
+        $('pSt').dataset.w=1;$('pSt').classList.remove('hidden');$('pSt').textContent='화면 번역 프로그램을 여는 중…';
+        setTimeout(()=>{if(Date.now()-pAt>15e3&&$('pSt').dataset.w){$('pSt').textContent='화면 번역 프로그램이 응답하지 않습니다. 이 PC에 프로그램이 설치되어 있는지 확인하세요.'}},12e3);
+        break}
       case 'mShow':{const open=$('mBox').classList.toggle('hidden')===false;b.setAttribute('aria-expanded',open);if(open){mQR();mDraw()}break}
       case 'mReset':
         if(!b.dataset.sure){b.dataset.sure=1;b.textContent='한 번 더 누르면 예전 마이크 QR이 끊깁니다';setTimeout(()=>{delete b.dataset.sure;b.textContent='마이크 QR 바꾸기'},4000);break}
