@@ -57,6 +57,7 @@ svg.i{width:24px;height:24px;flex:none}
 .url{font-size:12px;word-break:break-all;color:#c9d1ec;margin:8px 0}
 .joined{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
 .joined span{background:#fff;color:var(--navy);border-radius:14px;padding:2px 10px;font-size:14px;font-weight:700}
+.jn{width:100%;margin:4px 0 0;font-size:13px;color:#d6dcf0;line-height:1.4}
 .joined span.muted{background:none;color:#d6dcf0;font-weight:500}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .chip{min-height:36px;padding:4px 12px;border-radius:18px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:14px}
@@ -148,8 +149,9 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
 .askbar .mic{width:56px;min-height:48px}
 .askbar .mic svg{width:26px;height:26px}
 .askbar .pri{padding:0 18px}
-.quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
-.quick button{min-height:48px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--navy);padding:6px 10px;font-size:15px;font-weight:700}
+.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.quick button{min-height:56px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--navy);padding:4px 6px;font-size:14px;line-height:1.25;font-weight:700;overflow-wrap:anywhere}
+.quick button:first-child{background:var(--ok);border-color:var(--ok);color:#fff}
 .quick button:last-child{color:var(--red);border-color:#e3b5af}
 .empty{color:var(--sub);text-align:center;padding:32px 8px;font-size:18px}
 
@@ -291,6 +293,13 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
   <div id="pick">
     <p class="pickt">Choose your language</p><p class="muted" style="text-align:center;margin:0">언어를 고르세요</p>
     <div class="langs" id="langs"></div>
+  </div>
+  <div id="nameStep" class="hidden">
+    <p class="pickt" id="nmT">Enter your name</p>
+    <p class="muted" style="text-align:center;margin:0">이름을 적어 주세요</p>
+    <input id="wname" maxlength="20" autocomplete="name" enterkeyhint="go" style="margin-top:14px;font-size:22px;text-align:center;min-height:56px">
+    <button class="pri" id="nmGo" type="button" style="width:100%;margin-top:10px;min-height:56px">Start</button>
+    <button class="btn" id="nmBack" type="button" style="width:100%;margin-top:8px">← Language</button>
   </div>
   <div id="feed" class="hidden">
     <div class="wtop">
@@ -485,7 +494,8 @@ if(!ROOM){
   let log=st.get('log',[]);
   let qs=st.get('qs',[]);
   const joined=new Map(); // worker -> {l, at}
-  const acks={};        // msgId -> {lang:Set}
+  const acks={};
+  let att=st.get('att',{}); // 참석자 명단 (worker -> {이름, 언어, 처음 접속 시각})        // msgId -> {lang:Set}
   let unsub=null,rec=null,recOn=false,busy=false;
   const topic=()=>'dtbm/'+room;
   let hist=[];
@@ -521,9 +531,10 @@ if(!ROOM){
   }
   function drawJoined(){ // 75초 안에 신호를 보낸 근로자만 셈
     const lim=Date.now()-75e3,cnt={};
-    for(const [w,v] of joined)if(v.at>lim)cnt[v.l]=(cnt[v.l]||0)+1;else joined.delete(w);
+    const nm={};
+    for(const [w,v] of joined)if(v.at>lim){cnt[v.l]=(cnt[v.l]||0)+1;(nm[v.l]??=[]).push(v.n||'이름 없음')}else joined.delete(w);
     const e=Object.entries(cnt);
-    $('joined').innerHTML=e.length?'<span class="muted" style="border:0">지금 접속</span>'+e.map(([c,n])=>`<span>${esc(L(c)?.ko||c)} ${n}명</span>`).join(''):'<span class="muted" style="border:0">지금 접속한 근로자가 없습니다</span>';
+    $('joined').innerHTML=e.length?'<span class="muted" style="border:0">지금 접속</span>'+e.map(([c,n])=>`<span title="${esc(nm[c].join(', '))}">${esc(L(c)?.ko||c)} ${n}명</span>`).join('')+`<p class="jn">${esc(Object.values(nm).flat().join(', '))}</p>`:'<span class="muted" style="border:0">지금 접속한 근로자가 없습니다</span>';
   }
   setInterval(()=>{drawJoined();if($('qn').textContent)drawQs()},15e3);
   if(st.get('prev',1)<2){st.set('pre',PRE0);st.set('prev',2)} // 문장 기본값 갱신(1회)
@@ -533,7 +544,7 @@ if(!ROOM){
   function ackTx(id){
     const a=acks[id];if(!a)return '';
     const n=Object.values(a).reduce((s,x)=>s+x.size,0);
-    return n?` · 이해 확인 ${n}명 (`+Object.entries(a).map(([c,s])=>`${L(c)?.ko||c} ${s.size}`).join(', ')+')':'';
+    return n?` · 이해 확인 ${n}명 (`+Object.entries(a).map(([c,s])=>`${L(c)?.ko||c}: ${[...s.values()].map(x=>x||'이름 없음').join(', ')}`).join(' / ')+')':'';
   }
   function drawLog(){
     $('log').innerHTML=log.length?log.slice().reverse().map(e=>`<div><time>${esc(e.t)}</time>${esc(e.ko)}<span class="muted">${e.d&&e.d.length?' · 위험: '+esc(e.d.join(', ')):''}${e.ack?' · 확인 요청':''}${esc(ackTx(e.id))}</span></div>`).join(''):'<div class="muted">보낸 말이 시간순으로 쌓입니다.</div>';
@@ -542,7 +553,7 @@ if(!ROOM){
   function drawQs(){
     const n=qs.filter(q=>q.at&&Date.now()-q.at<10*60e3).length; // 최근 10분 질문 수
     $('qn').textContent=n?String(n):'';
-    $('qs').innerHTML=qs.length?qs.slice().reverse().map(q=>`<div class="${q.u?'u':''}${q.id===qsNewId?' new':''}"><time>${esc(q.t)}</time><span class="muted">${esc(L(q.l)?.ko||q.l)}</span><b>${esc(q.ko)}</b>${q.o?`<span class="muted">원문: ${esc(q.o)}</span>`:''}</div>`).join(''):'<div class="muted">근로자가 보낸 질문이 한국어로 표시됩니다.</div>';
+    $('qs').innerHTML=qs.length?qs.slice().reverse().map(q=>`<div class="${q.u?'u':''}${q.id===qsNewId?' new':''}"><time>${esc(q.t)}</time><span class="muted">${esc(L(q.l)?.ko||q.l)}${q.n?' · '+esc(q.n):''}</span><b>${esc(q.ko)}</b>${q.o?`<span class="muted">원문: ${esc(q.o)}</span>`:''}</div>`).join(''):'<div class="muted">근로자가 보낸 질문이 한국어로 표시됩니다.</div>';
   }
   let cur=null;
   function drawCur(){
@@ -567,8 +578,8 @@ if(!ROOM){
     hist=[];
     unsub=sub(topic()+'/q',m=>{
       if(m.t==='bye'){joined.delete(m.w);drawJoined()}
-      else if(m.t==='hi'&&L(m.l)){joined.set(m.w,{l:m.l,at:Date.now()});drawJoined();if(!on.includes(m.l)){on=LANGS.map(l=>l.c).filter(c=>c===m.l||on.includes(c));st.set('on',on);drawChips()}}
-      else if(m.t==='ack'){((acks[m.id]??={})[m.l]??=new Set()).add(m.w);drawLog()}
+      else if(m.t==='hi'&&L(m.l)){joined.set(m.w,{l:m.l,at:Date.now(),n:String(m.n||'').slice(0,20)});if(m.n){att[m.w]={n:String(m.n).slice(0,20),l:m.l,t:att[m.w]?.t||now()};st.set('att',att)}drawJoined();if(!on.includes(m.l)){on=LANGS.map(l=>l.c).filter(c=>c===m.l||on.includes(c));st.set('on',on);drawChips()}}
+      else if(m.t==='ack'){((acks[m.id]??={})[m.l]??=new Map()).set(m.w,String(m.n||'').slice(0,20));drawLog()}
       else if(m.t==='ask')onAsk(m);
     });
     pub(topic()+'/say',{t:'start',ts:Date.now()}).catch(()=>{});
@@ -580,7 +591,7 @@ if(!ROOM){
     let ko,o='';
     if(m.q&&QKO[m.q])ko=QKO[m.q];
     else{o=String(m.x||'').slice(0,400);try{ko=await translate(o,m.l,'ko')}catch{ko='(번역 실패) '+o}}
-    const q={id:m.id,t:now(),at:Date.now(),l:m.l,ko,o,u:m.q==='sick'};qsNewId=m.id;
+    const q={id:m.id,t:now(),at:Date.now(),l:m.l,n:String(m.n||'').slice(0,20),ko,o,u:m.q==='sick'};qsNewId=m.id;
     qs.push(q);mOut({t:'q',q});
     if(qs.length>300)qs=qs.slice(-300);
     st.set('qs',qs);drawQs();setTimeout(()=>{qsNewId=null},3000);
@@ -664,11 +675,12 @@ if(!ROOM){
       case 'glReset':gl=GL0.map(g=>g.slice());st.set('gl',gl);drawGl();break;
       case 'preReset':preTxt=PRE0;st.set('pre',preTxt);drawPresets();mOut({t:'pre',pre:preTxt});break;
       case 'copyLog':{
-        const t=log.map(e=>`[${e.t}] ${e.ko}${e.d&&e.d.length?' (위험: '+e.d.join(', ')+')':''}${ackTx(e.id)}`).join('\n')+(qs.length?'\n\n[근로자 질문]\n'+qs.map(q=>`[${q.t}] ${L(q.l)?.ko||q.l}: ${q.ko}${q.o?' / 원문: '+q.o:''}`).join('\n'):'');
+        const al=Object.values(att);
+        const t=(al.length?`[참석자 ${al.length}명]\n`+al.map(a=>`${a.n} (${L(a.l)?.ko||a.l}, ${a.t} 접속)`).join('\n')+'\n\n[보낸 말]\n':'')+log.map(e=>`[${e.t}] ${e.ko}${e.d&&e.d.length?' (위험: '+e.d.join(', ')+')':''}${ackTx(e.id)}`).join('\n')+(qs.length?'\n\n[근로자 질문]\n'+qs.map(q=>`[${q.t}] ${L(q.l)?.ko||q.l}${q.n?' '+q.n:''}: ${q.ko}${q.o?' / 원문: '+q.o:''}`).join('\n'):'');
         navigator.clipboard.writeText(t).then(()=>$('copied').textContent='복사했습니다',()=>$('copied').textContent='복사 실패');break}
       case 'clearLog':
         if(!b.dataset.sure){b.dataset.sure=1;b.textContent='한 번 더 누르면 지웁니다';break}
-        log=[];qs=[];st.set('log',log);st.set('qs',qs);drawLog();drawQs();delete b.dataset.sure;b.textContent='기록 지우기';break;
+        log=[];qs=[];att={};st.set('log',log);st.set('qs',qs);st.set('att',att);drawLog();drawQs();delete b.dataset.sure;b.textContent='기록 지우기';break;
     }
   });
   $('gl').addEventListener('input',e=>{const i=e.target.dataset.g;if(i==null)return;gl[+i][+e.target.dataset.k]=e.target.value;st.set('gl',gl)});
@@ -696,7 +708,7 @@ else if(MKEY){
     $('gSt').textContent=pcOk?`PC 연결됨 · 근로자 ${gN}명 접속`:'PC 응답 없음: 교육장 PC에서 관리자 화면이 켜져 있는지 확인하세요';
     $('gSt').classList.toggle('bad',!pcOk);
     $('glog').innerHTML=glog.length?glog.slice(0,30).map(e=>`<div><time>${esc(e.t)}</time>${esc(e.ko)} <span class="muted">${e.old?'':e.ok<0?'· 번역 중':`· ${e.ok}/${e.all}개 언어 전송`}</span></div>`).join(''):'<div class="muted">아직 보낸 말이 없습니다.</div>';
-    $('gqs').innerHTML=gqs.length?gqs.slice(0,30).map(q=>`<div class="${q.u?'u':''}"><time>${esc(q.t)}</time><span class="muted">${esc(L(q.l)?.ko||q.l)}</span><b>${esc(q.ko)}</b></div>`).join(''):'<div class="muted">근로자가 보낸 질문이 여기에 뜹니다.</div>';
+    $('gqs').innerHTML=gqs.length?gqs.slice(0,30).map(q=>`<div class="${q.u?'u':''}"><time>${esc(q.t)}</time><span class="muted">${esc(L(q.l)?.ko||q.l)}${q.n?' · '+esc(q.n):''}</span><b>${esc(q.ko)}</b></div>`).join(''):'<div class="muted">근로자가 보낸 질문이 여기에 뜹니다.</div>';
   }
   let gN=0;
   sub(base+'/out',m=>{
@@ -740,32 +752,33 @@ else{
   $('worker').classList.remove('hidden');
   const topic='dtbm/'+ROOM;
   busStart();
-  const hi=()=>{if(lang&&!$('feed').classList.contains('hidden'))pub(topic+'/q',{t:'hi',l:lang,w:me}).catch(()=>{})};
+  const hi=()=>{if(lang&&!$('feed').classList.contains('hidden'))pub(topic+'/q',{t:'hi',l:lang,w:me,n:wn}).catch(()=>{})};
   onUp.push(hi);
   setInterval(()=>{if(document.visibilityState==='visible')hi()},30e3); // 30초마다 "접속 중" 신호
   addEventListener('pagehide',()=>{try{pub(topic+'/q',{t:'bye',w:me})}catch{}});
   const me=st.get('me',null)||rid(8);st.set('me',me);
   let lang=st.get('lang',null);
+  let wn=st.get('wname','');
   const msgs=new Map();
   let wake=null,rec=null,recOn=false,unsub=null;
-  const UI_EN={title:'Real-time interpreter',wait:'Connected. Waiting for the manager to speak…',ok:'I understand',again:'Say again',sick:'I feel sick',ask:'I have a question',listen:'Listen',danger:'DANGER',type:'Type your question',sent:'Sent',auto:'Auto read',change:'Language',confirm:'Please tap “I understand”'};
+  const UI_EN={title:'Real-time interpreter',wait:'Connected. Waiting for the manager to speak…',ok:'I understand',again:'Say again',sick:'I feel sick',ask:'I have a question',listen:'Listen',danger:'DANGER',type:'Type your question',sent:'Sent',auto:'Auto read',change:'Language',name:'Enter your name',start:'Start',confirm:'Please tap “I understand”'};
   let UI={...UI_EN};
 
   $('langs').innerHTML=LANGS.map(l=>`<button type="button" data-l="${l.c}">${esc(l.n)}<small>${l.ko}</small></button>`).join('');
 
   // 근로자 화면 버튼 글자 (자동 번역이 어색해서 직접 지정). 순서: 제목, 대기, 이해, 다시, 아픔, 질문, 듣기, 위험, 입력, 보냄, 자동읽기, 언어
-  const UK=['title','wait','ok','again','sick','ask','listen','danger','type','sent','auto','change'];
+  const UK=['title','wait','ok','again','sick','ask','listen','danger','type','sent','auto','change','name','start'];
   const UI_T={
-    vi:['Phiên dịch trực tiếp','Đã kết nối. Đang chờ quản lý nói…','Tôi hiểu','Xin nói lại','Tôi thấy không khỏe','Tôi có câu hỏi','Nghe','NGUY HIỂM','Nhập câu hỏi','Đã gửi','Tự động đọc','Ngôn ngữ'],
-    zh:['实时翻译','已连接，等待管理人员讲话…','我明白了','请再说一遍','我身体不舒服','我有问题','收听','危险','输入您的问题','已发送','自动朗读','语言'],
-    uz:['Jonli tarjima','Ulandi. Rahbar gapirishini kuting…','Tushundim','Iltimos, qaytaring','Mazam yoʻq','Savolim bor','Tinglash','XAVF','Savolingizni yozing','Yuborildi','Avto oʻqish','Til'],
-    ru:['Синхронный перевод','Подключено. Ждём, когда заговорит руководитель…','Понятно','Повторите, пожалуйста','Мне плохо','У меня вопрос','Слушать','ОПАСНО','Напишите вопрос','Отправлено','Читать вслух','Язык'],
-    th:['ล่ามแปลสด','เชื่อมต่อแล้ว รอหัวหน้างานพูด…','เข้าใจแล้ว','กรุณาพูดอีกครั้ง','ฉันรู้สึกไม่สบาย','ฉันมีคำถาม','ฟัง','อันตราย','พิมพ์คำถาม','ส่งแล้ว','อ่านอัตโนมัติ','ภาษา'],
-    km:['បកប្រែផ្ទាល់','បានភ្ជាប់។ កំពុងរង់ចាំអ្នកគ្រប់គ្រងនិយាយ…','ខ្ញុំយល់ហើយ','សូមនិយាយម្តងទៀត','ខ្ញុំមិនស្រួលខ្លួន','ខ្ញុំមានសំណួរ','ស្តាប់','គ្រោះថ្នាក់','សរសេរសំណួរ','បានផ្ញើ','អានដោយស្វ័យប្រវត្តិ','ភាសា'],
-    ne:['प्रत्यक्ष अनुवाद','जोडियो। व्यवस्थापक बोल्ने प्रतीक्षा गर्दै…','मैले बुझें','फेरि भन्नुहोस्','मलाई सन्चो छैन','मेरो प्रश्न छ','सुन्नुहोस्','खतरा','प्रश्न लेख्नुहोस्','पठाइयो','स्वतः पढ्ने','भाषा'],
-    mn:['Шууд орчуулга','Холбогдлоо. Удирдагч ярихыг хүлээж байна…','Ойлголоо','Дахин хэлнэ үү','Миний бие муу байна','Надад асуулт байна','Сонсох','АЮУЛ','Асуултаа бичнэ үү','Илгээсэн','Автоматаар унших','Хэл'],
-    id:['Penerjemah langsung','Terhubung. Menunggu manajer berbicara…','Saya mengerti','Tolong ulangi','Saya merasa sakit','Saya punya pertanyaan','Dengar','BAHAYA','Ketik pertanyaan','Terkirim','Baca otomatis','Bahasa'],
-    my:['တိုက်ရိုက်ဘာသာပြန်','ချိတ်ဆက်ပြီးပါပြီ။ မန်နေဂျာ ပြောရန် စောင့်နေသည်…','နားလည်ပါပြီ','ထပ်ပြောပေးပါ','နေမကောင်းပါ','မေးစရာရှိပါတယ်','နားထောင်ရန်','အန္တရာယ်','မေးခွန်းရေးပါ','ပို့ပြီးပါပြီ','အလိုအလျောက်ဖတ်ရန်','ဘာသာစကား']
+    vi:['Phiên dịch trực tiếp','Đã kết nối. Đang chờ quản lý nói…','Tôi hiểu','Xin nói lại','Tôi thấy không khỏe','Tôi có câu hỏi','Nghe','NGUY HIỂM','Nhập câu hỏi','Đã gửi','Tự động đọc','Ngôn ngữ','Nhập tên của bạn','Bắt đầu'],
+    zh:['实时翻译','已连接，等待管理人员讲话…','我明白了','请再说一遍','我身体不舒服','我有问题','收听','危险','输入您的问题','已发送','自动朗读','语言','请输入您的名字','开始'],
+    uz:['Jonli tarjima','Ulandi. Rahbar gapirishini kuting…','Tushundim','Iltimos, qaytaring','Mazam yoʻq','Savolim bor','Tinglash','XAVF','Savolingizni yozing','Yuborildi','Avto oʻqish','Til','Ismingizni yozing','Boshlash'],
+    ru:['Синхронный перевод','Подключено. Ждём, когда заговорит руководитель…','Понятно','Повторите, пожалуйста','Мне плохо','У меня вопрос','Слушать','ОПАСНО','Напишите вопрос','Отправлено','Читать вслух','Язык','Введите своё имя','Начать'],
+    th:['ล่ามแปลสด','เชื่อมต่อแล้ว รอหัวหน้างานพูด…','เข้าใจแล้ว','กรุณาพูดอีกครั้ง','ฉันรู้สึกไม่สบาย','ฉันมีคำถาม','ฟัง','อันตราย','พิมพ์คำถาม','ส่งแล้ว','อ่านอัตโนมัติ','ภาษา','กรอกชื่อของคุณ','เริ่ม'],
+    km:['បកប្រែផ្ទាល់','បានភ្ជាប់។ កំពុងរង់ចាំអ្នកគ្រប់គ្រងនិយាយ…','ខ្ញុំយល់ហើយ','សូមនិយាយម្តងទៀត','ខ្ញុំមិនស្រួលខ្លួន','ខ្ញុំមានសំណួរ','ស្តាប់','គ្រោះថ្នាក់','សរសេរសំណួរ','បានផ្ញើ','អានដោយស្វ័យប្រវត្តិ','ភាសា','សូមសរសេរឈ្មោះរបស់អ្នក','ចាប់ផ្តើម'],
+    ne:['प्रत्यक्ष अनुवाद','जोडियो। व्यवस्थापक बोल्ने प्रतीक्षा गर्दै…','मैले बुझें','फेरि भन्नुहोस्','मलाई सन्चो छैन','मेरो प्रश्न छ','सुन्नुहोस्','खतरा','प्रश्न लेख्नुहोस्','पठाइयो','स्वतः पढ्ने','भाषा','आफ्नो नाम लेख्नुहोस्','सुरु गर्नुहोस्'],
+    mn:['Шууд орчуулга','Холбогдлоо. Удирдагч ярихыг хүлээж байна…','Ойлголоо','Дахин хэлнэ үү','Миний бие муу байна','Надад асуулт байна','Сонсох','АЮУЛ','Асуултаа бичнэ үү','Илгээсэн','Автоматаар унших','Хэл','Нэрээ бичнэ үү','Эхлэх'],
+    id:['Penerjemah langsung','Terhubung. Menunggu manajer berbicara…','Saya mengerti','Tolong ulangi','Saya merasa sakit','Saya punya pertanyaan','Dengar','BAHAYA','Ketik pertanyaan','Terkirim','Baca otomatis','Bahasa','Tulis nama Anda','Mulai'],
+    my:['တိုက်ရိုက်ဘာသာပြန်','ချိတ်ဆက်ပြီးပါပြီ။ မန်နေဂျာ ပြောရန် စောင့်နေသည်…','နားလည်ပါပြီ','ထပ်ပြောပေးပါ','နေမကောင်းပါ','မေးစရာရှိပါတယ်','နားထောင်ရန်','အန္တရာယ်','မေးခွန်းရေးပါ','ပို့ပြီးပါပြီ','အလိုအလျောက်ဖတ်ရန်','ဘာသာစကား','သင့်နာမည်ကို ရေးပါ','စတင်ရန်']
   };
   async function loadUI(){
     if(UI_T[lang]){UI={...UI_EN};UK.forEach((k,i)=>UI[k]=UI_T[lang][i]);applyUI();return}
@@ -790,11 +803,11 @@ else{
   }
   function applyUI(){
     $('ttl').textContent=UI.title;
-    $('chg').textContent=(L(lang)?.n||'')+' ▾';
+    $('chg').textContent=(L(lang)?.n||'')+(wn?' · '+wn:'')+' ▾';
     $('lAuto').textContent=UI.auto;
     $('wtx').placeholder=UI.type;
     $('wait')&&($('wait').textContent=UI.wait);
-    $('quick').innerHTML=['ok','again','ask','sick'].map(k=>`<button type="button" data-q="${k}">${esc(UI[k])}</button>`).join('');
+    $('quick').innerHTML=['ok','ask','sick'].map(k=>`<button type="button" data-q="${k}">${esc(UI[k])}</button>`).join('');
     drawMsgs();
   }
   function drawMsgs(){
@@ -807,7 +820,7 @@ else{
     }).join('');
   }
   function onMsg(m){
-    if(m.t==='start'){setTimeout(()=>pub(topic+'/q',{t:'hi',l:lang,w:me}).catch(()=>{}),Math.random()*5000);return}
+    if(m.t==='start'){setTimeout(()=>pub(topic+'/q',{t:'hi',l:lang,w:me,n:wn}).catch(()=>{}),Math.random()*5000);return}
     if(m.t==='hist'){(m.items||[]).forEach(onMsg);return}
     if(m.t!=='say')return;
     if(Date.now()-m.ts>3*3600e3)return;
@@ -834,11 +847,11 @@ else{
     try{wake=await navigator.wakeLock?.request('screen')}catch{}
     loadUI();
     if(!unsub){unsub=sub(topic+'/say',onMsg);sub(topic+'/hist',onMsg)}
-    pub(topic+'/q',{t:'hi',l:lang,w:me}).catch(()=>{});
+    pub(topic+'/q',{t:'hi',l:lang,w:me,n:wn}).catch(()=>{});
   }
   async function sendAsk(text,q){
     const id=rid(8);
-    try{await pub(topic+'/q',q?{t:'ask',id,l:lang,w:me,q,ts:Date.now()}:{t:'ask',id,l:lang,w:me,x:text.slice(0,400),ts:Date.now()});$('wtx').value='';$('wtx').placeholder=UI.sent+' ✓'}
+    try{await pub(topic+'/q',q?{t:'ask',id,l:lang,w:me,n:wn,q,ts:Date.now()}:{t:'ask',id,l:lang,w:me,n:wn,x:text.slice(0,400),ts:Date.now()});$('wtx').value='';$('wtx').placeholder=UI.sent+' ✓'}
     catch{$('wtx').placeholder='× retry'}
   }
   function wmic(){
@@ -852,19 +865,35 @@ else{
   document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&!$('feed').classList.contains('hidden')){try{wake=await navigator.wakeLock?.request('screen')}catch{}}});
   document.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
-    if(b.dataset.l){lang=b.dataset.l;st.set('lang',lang);start();return}
+    if(b.dataset.l){lang=b.dataset.l;st.set('lang',lang);showName();return}
     if(b.dataset.say){const m=msgs.get(b.dataset.say);if(m)speak(m.tr[lang]||m.ko,m.tr[lang]?L(lang).sr:'ko-KR');return}
-    if(b.dataset.ack){const m=msgs.get(b.dataset.ack);if(!m)return;m.acked=true;st.set('ack-'+m.id,true);drawMsgs();pub(topic+'/q',{t:'ack',id:m.id,l:lang,w:me}).catch(()=>{m.acked=false;drawMsgs()});return}
+    if(b.dataset.ack){const m=msgs.get(b.dataset.ack);if(!m)return;m.acked=true;st.set('ack-'+m.id,true);drawMsgs();pub(topic+'/q',{t:'ack',id:m.id,l:lang,w:me,n:wn}).catch(()=>{m.acked=false;drawMsgs()});return}
     if(b.dataset.q){sendAsk('',b.dataset.q);b.style.opacity=.5;setTimeout(()=>b.style.opacity='',1500);return}
     switch(b.id){
       case 'chg':$('feed').classList.add('hidden');$('pick').classList.remove('hidden');break;
+      case 'nmGo':goName();break;
+      case 'nmBack':$('nameStep').classList.add('hidden');$('pick').classList.remove('hidden');break;
       case 'wsend':{const t=$('wtx').value.trim();if(t)sendAsk(t);break}
       case 'wmic':wmic();break;
     }
   });
   $('wtx').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const t=$('wtx').value.trim();if(t)sendAsk(t)}});
+  function showName(){
+    const t=UI_T[lang];
+    $('nmT').textContent=t?t[12]:'Enter your name';$('nmGo').textContent=t?t[13]:'Start';
+    $('wname').placeholder=t?t[12]:'Enter your name';$('wname').value=wn;$('wname').style.borderColor='';
+    $('pick').classList.add('hidden');$('feed').classList.add('hidden');$('nameStep').classList.remove('hidden');
+    setTimeout(()=>$('wname').focus(),50);
+  }
+  function goName(){
+    const v=$('wname').value.trim().slice(0,20);
+    if(!v){$('wname').style.borderColor='var(--red)';$('wname').focus();return}
+    wn=v;st.set('wname',wn);$('nameStep').classList.add('hidden');start();
+  }
+  $('wname').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();goName()}});
   if(!SR)$('wmic').classList.add('hidden');
-  if(lang&&L(lang)){$('pick').classList.add('hidden');$('feed').classList.remove('hidden');$('langs').insertAdjacentHTML('afterbegin','');start()}
+  if(lang&&L(lang)&&wn){$('pick').classList.add('hidden');$('feed').classList.remove('hidden');start()}
+  else if(lang&&L(lang))showName();
   else status('', '');
 }
 }
