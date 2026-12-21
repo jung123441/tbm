@@ -343,7 +343,7 @@ const subs=new Map(); // topic -> fn
 const seen=new Set();
 const clients=[];
 const onUp=[]; // 연결될 때마다 실행
-function upd(){const n=clients.filter(c=>c.connected).length;status(n?'on':'bad',isW?(n?'●':'…'):(n?`연결됨 (${n}/${clients.length})`:'연결 끊김, 다시 연결 중'))}
+function upd(){const n=clients.filter(c=>c.connected).length;status(n?'on':'bad',isW?(n?'':'…'):(n?`연결됨 (${n}/${clients.length})`:'연결 끊김, 다시 연결 중'))}
 function busStart(){
   if(!window.mqtt){status('bad',isW?'×':'전달 모듈을 불러오지 못했습니다');return}
   for(const url of BROKERS){
@@ -745,7 +745,22 @@ else{
 
   $('langs').innerHTML=LANGS.map(l=>`<button type="button" data-l="${l.c}">${esc(l.n)}<small>${l.ko}</small></button>`).join('');
 
+  // 근로자 화면 버튼 글자 (자동 번역이 어색해서 직접 지정). 순서: 제목, 대기, 이해, 다시, 아픔, 질문, 듣기, 위험, 입력, 보냄, 자동읽기, 언어
+  const UK=['title','wait','ok','again','sick','ask','listen','danger','type','sent','auto','change'];
+  const UI_T={
+    vi:['Phiên dịch trực tiếp','Đã kết nối. Đang chờ quản lý nói…','Tôi hiểu','Xin nói lại','Tôi thấy không khỏe','Tôi có câu hỏi','Nghe','NGUY HIỂM','Nhập câu hỏi','Đã gửi','Tự động đọc','Ngôn ngữ'],
+    zh:['实时翻译','已连接，等待管理人员讲话…','我明白了','请再说一遍','我身体不舒服','我有问题','收听','危险','输入您的问题','已发送','自动朗读','语言'],
+    uz:['Jonli tarjima','Ulandi. Rahbar gapirishini kuting…','Tushundim','Iltimos, qaytaring','Mazam yoʻq','Savolim bor','Tinglash','XAVF','Savolingizni yozing','Yuborildi','Avto oʻqish','Til'],
+    ru:['Синхронный перевод','Подключено. Ждём, когда заговорит руководитель…','Понятно','Повторите, пожалуйста','Мне плохо','У меня вопрос','Слушать','ОПАСНО','Напишите вопрос','Отправлено','Читать вслух','Язык'],
+    th:['ล่ามแปลสด','เชื่อมต่อแล้ว รอหัวหน้างานพูด…','เข้าใจแล้ว','กรุณาพูดอีกครั้ง','ฉันรู้สึกไม่สบาย','ฉันมีคำถาม','ฟัง','อันตราย','พิมพ์คำถาม','ส่งแล้ว','อ่านอัตโนมัติ','ภาษา'],
+    km:['បកប្រែផ្ទាល់','បានភ្ជាប់។ កំពុងរង់ចាំអ្នកគ្រប់គ្រងនិយាយ…','ខ្ញុំយល់ហើយ','សូមនិយាយម្តងទៀត','ខ្ញុំមិនស្រួលខ្លួន','ខ្ញុំមានសំណួរ','ស្តាប់','គ្រោះថ្នាក់','សរសេរសំណួរ','បានផ្ញើ','អានដោយស្វ័យប្រវត្តិ','ភាសា'],
+    ne:['प्रत्यक्ष अनुवाद','जोडियो। व्यवस्थापक बोल्ने प्रतीक्षा गर्दै…','मैले बुझें','फेरि भन्नुहोस्','मलाई सन्चो छैन','मेरो प्रश्न छ','सुन्नुहोस्','खतरा','प्रश्न लेख्नुहोस्','पठाइयो','स्वतः पढ्ने','भाषा'],
+    mn:['Шууд орчуулга','Холбогдлоо. Удирдагч ярихыг хүлээж байна…','Ойлголоо','Дахин хэлнэ үү','Миний бие муу байна','Надад асуулт байна','Сонсох','АЮУЛ','Асуултаа бичнэ үү','Илгээсэн','Автоматаар унших','Хэл'],
+    id:['Penerjemah langsung','Terhubung. Menunggu manajer berbicara…','Saya mengerti','Tolong ulangi','Saya merasa sakit','Saya punya pertanyaan','Dengar','BAHAYA','Ketik pertanyaan','Terkirim','Baca otomatis','Bahasa'],
+    my:['တိုက်ရိုက်ဘာသာပြန်','ချိတ်ဆက်ပြီးပါပြီ။ မန်နေဂျာ ပြောရန် စောင့်နေသည်…','နားလည်ပါပြီ','ထပ်ပြောပေးပါ','နေမကောင်းပါ','မေးစရာရှိပါတယ်','နားထောင်ရန်','အန္တရာယ်','မေးခွန်းရေးပါ','ပို့ပြီးပါပြီ','အလိုအလျောက်ဖတ်ရန်','ဘာသာစကား']
+  };
   async function loadUI(){
+    if(UI_T[lang]){UI={...UI_EN};UK.forEach((k,i)=>UI[k]=UI_T[lang][i]);applyUI();return}
     UI={...UI_EN};
     if(lang==='en'){applyUI();return}
     const cached=st.get('ui-'+lang,null);
