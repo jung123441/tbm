@@ -574,7 +574,7 @@ else if(MKEY){
     const pcOk=Date.now()-pcAt<45e3;
     $('gSt').textContent=pcOk?`PC 연결됨 · 근로자 ${gN}명 접속`:'PC 응답 없음: 교육장 PC에서 관리자 화면이 켜져 있는지 확인하세요';
     $('gSt').style.color=pcOk?'':'var(--red)';
-    $('glog').innerHTML=glog.length?glog.slice(0,30).map(e=>`<div><time>${esc(e.t)}</time>${esc(e.ko)} <span class="muted">${e.ok<0?'· 번역 중':`· ${e.ok}/${e.all}개 언어 전송`}</span></div>`).join(''):'<div class="muted">아직 보낸 말이 없습니다.</div>';
+    $('glog').innerHTML=glog.length?glog.slice(0,30).map(e=>`<div><time>${esc(e.t)}</time>${esc(e.ko)} <span class="muted">${e.old?'':e.ok<0?'· 번역 중':`· ${e.ok}/${e.all}개 언어 전송`}</span></div>`).join(''):'<div class="muted">아직 보낸 말이 없습니다.</div>';
     $('gqs').innerHTML=gqs.length?gqs.slice(0,30).map(q=>`<div class="${q.u?'u':''}"><time>${esc(q.t)}</time><span class="muted">${esc(L(q.l)?.ko||q.l)}</span><b>${esc(q.ko)}</b></div>`).join(''):'<div class="muted">근로자가 보낸 질문이 여기에 뜹니다.</div>';
   }
   let gN=0;
