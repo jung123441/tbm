@@ -867,10 +867,11 @@ else if(!ROOM){
         setTimeout(()=>{if(Date.now()-pAt>15e3&&$('pSt').dataset.w){$('pSt').textContent='화면 번역 프로그램이 응답하지 않습니다. 이 PC에 프로그램이 설치되어 있는지 확인하세요.'}},12e3);
         break}
       case 'spShow':{
-        location.href='tbmtr://'+room+'/'+mkey; // 슬라이드 쇼를 왼쪽으로 줄여 주는 PC 프로그램
+        // 번역 창을 먼저 열어야 함: 클릭 한 번에 하나만 허용돼서 프로그램을 먼저 부르면 창이 막힘
         const w=Math.round(screen.availWidth*.36);
         const o=window.open(location.pathname+'?v=split','qtrsplit',`popup,width=${w},height=${screen.availHeight},left=${(screen.availLeft||0)+screen.availWidth-w},top=${screen.availTop||0}`);
-        if(!o)err('팝업이 막혀 있습니다. 주소창 오른쪽에서 팝업을 허용해 주세요.');
+        if(!o){err('번역 창이 막혔습니다. 주소창 오른쪽 아이콘에서 이 사이트의 팝업을 「항상 허용」한 뒤 다시 누르세요.');break}
+        location.href='tbmtr://'+room+'/'+mkey; // PPT를 왼쪽에 맞춰 주는 PC 프로그램
         break}
       case 'mShow':{const open=$('mBox').classList.toggle('hidden')===false;b.setAttribute('aria-expanded',open);if(open){mQR();mDraw()}break}
       case 'mReset':
