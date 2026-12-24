@@ -166,6 +166,29 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
 .g .pg div button:last-child:nth-child(odd){grid-column:span 2}
 .g .pg button{font-size:14px;min-height:52px}
 .g h3{margin-top:18px}
+
+/* 화면 분할: 오른쪽 번역 창 */
+body.sp{height:100vh;overflow:hidden}
+.sp>header,.sp>footer{display:none}
+.sp main{padding:0;max-width:none;display:flex;flex-direction:column;height:100vh;flex:none}
+.spl{flex:1 1 0;min-height:0;display:flex;flex-direction:column;border-bottom:1px solid var(--line);padding:8px 18px 6px}
+.spl h4{margin:0 0 2px;font-size:14px;color:var(--navy);font-weight:700}
+.spl h4 small{color:var(--sub);font-weight:500;margin-inline-start:6px}
+.spt{flex:1;min-height:0;overflow:auto;font-size:var(--fs,24px);line-height:1.4;font-weight:700;color:#1a1a1a;overflow-wrap:anywhere;scrollbar-width:thin}
+.spt p{margin:0 0 .35em}
+.spt p.d{color:var(--red)}
+.spt p.it{color:#5b6272}
+#spKo{flex:0 0 24%;background:var(--sky);border-bottom:0}
+#spKo .spt{font-size:calc(var(--fs,24px)*.8)}
+.spbar{display:flex;align-items:center;gap:6px;padding:8px 12px;border-top:2px solid var(--navy);flex-wrap:wrap}
+.spbar .btn{padding:0 12px;min-height:42px;font-weight:700;color:var(--navy)}
+.spbar .btn.on{background:var(--red);border-color:var(--red);color:#fff}
+.spbar .muted{margin-inline-start:auto;font-size:13px}
+.spov{position:fixed;inset:0;background:#fff;z-index:5;padding:22px;overflow:auto;text-align:center}
+.spov .chips{justify-content:center;margin:16px 0}
+.spov .chip{min-height:48px;font-size:18px;padding:6px 18px;border-radius:24px}
+#spqr{display:inline-block;background:#fff;margin:14px 0}
+#spqr img,#spqr canvas{width:min(70vw,52vh)!important;height:auto!important}
 </style>
 </head>
 <body>
@@ -215,7 +238,8 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
         <label>글자 크기
           <select id="fs"><option value="20px">작게</option><option value="26px" selected>보통</option><option value="34px">크게</option><option value="44px">아주 크게</option></select>
         </label>
-        <button class="btn mbtn" id="pShow" type="button" title="PowerPoint 슬라이드 쇼 글자를 접속한 근로자 언어로 빔 화면 아래에 자막으로 띄웁니다"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M7 20h10M12 16v4M7 12h6"/></svg><span id="pTx">화면 실시간 번역</span></button>
+        <button class="btn mbtn" id="spShow" type="button" title="PPT는 왼쪽, 고른 언어의 실시간 번역은 오른쪽에 띄웁니다"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M14 4v16M17 9h1.5M17 13h1.5"/></svg>PPT + 번역 분할</button>
+        <button class="btn mbtn" style="margin-inline-start:0" id="pShow" type="button" title="PowerPoint 슬라이드 쇼 글자를 접속한 근로자 언어로 빔 화면 아래에 자막으로 띄웁니다"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M7 20h10M12 16v4M7 12h6"/></svg><span id="pTx">화면 실시간 번역</span></button>
         <button class="btn mbtn" id="mShow" style="margin-inline-start:0" type="button" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>마이크</button>
       </div>
       <p class="muted hidden" id="pSt" style="margin:0 0 6px;text-align:end"></p>
@@ -285,10 +309,38 @@ time{color:var(--sub);font-size:13px;margin-inline-end:6px}
   </div>
   <div class="hidden"><h3>근로자 질문</h3></div>
   <div class="qs hidden" id="gqs"><div class="muted">근로자가 보낸 질문이 여기에 뜹니다.</div></div>
+  <a class="btn" id="gapp" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--navy);font-weight:700;margin-top:10px">사진·PPT 보면서 통역하기</a>
   <h3>자주 쓰는 문장</h3>
   <div class="pre" id="gpre"></div>
   <div class="hidden"><h3>보낸 말</h3></div>
   <div class="log hidden" id="glog"><div class="muted">아직 보낸 말이 없습니다.</div></div>
+</main>
+
+<!-- ===== 화면 분할: 오른쪽 번역 창 ===== -->
+<main id="panel" class="hidden">
+  <div id="spLs" style="display:contents"></div>
+  <section class="spl" id="spKo"><h4>한국어</h4><div class="spt" id="spKoT"></div></section>
+  <div class="spbar">
+    <button class="btn" id="spLang" type="button">언어 선택</button>
+    <button class="btn" id="spDn" type="button" aria-label="글자 작게">가−</button>
+    <button class="btn" id="spUp" type="button" aria-label="글자 크게">가+</button>
+    <button class="btn" id="spMic" type="button">PC 마이크</button>
+    <button class="btn" id="spQ" type="button">접속 QR</button>
+    <button class="btn" id="spHk" type="button">한국어 숨기기</button>
+    <span class="muted" id="spSt">연결 중…</span>
+  </div>
+  <div class="spov hidden" id="spPick">
+    <h2 style="color:var(--navy);margin:10px 0 0">번역할 언어를 고르세요</h2>
+    <p class="muted">고른 언어만 이 창에 나옵니다. 2~4개가 보기 좋습니다.</p>
+    <div class="chips" id="spChips"></div>
+    <p class="err" id="spErr"></p>
+    <button class="pri" id="spOk" type="button">확인</button>
+  </div>
+  <div class="spov hidden" id="spQrBox">
+    <h2 style="color:var(--navy);margin:10px 0 0">근로자 접속 QR</h2>
+    <div id="spqr"></div><br>
+    <button class="pri" id="spQx" type="button">닫기</button>
+  </div>
 </main>
 
 <!-- ===== 근로자 화면 ===== -->
@@ -352,6 +404,7 @@ const SPK='<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 function status(s,t){$('dot').className='dot '+(s||'');$('stTx').textContent=t}
 
 /* 실시간 전달: 무료 공개 MQTT 서버 2곳에 동시에 보내고 받음 (한쪽이 끊겨도 동작) */
+const PANEL=new URLSearchParams(location.search).get('v')==='split';
 const isW=location.search.includes('r=');
 if(!isW){const s=document.querySelector('header .st');if(s)document.getElementById('qrt').appendChild(s)}
 const subs=new Map(); // topic -> fn
@@ -483,8 +536,70 @@ const PRE0=`# 작업 시작
 function parsePre(t){const gs=[];let g=null;for(let s of String(t||'').split('\n')){s=s.trim();if(!s)continue;if(s.startsWith('#')){g={g:s.replace(/^#+\s*/,''),s:[]};gs.push(g)}else{if(!g){g={g:'',s:[]};gs.push(g)}g.s.push(s.slice(0,300))}}return gs.filter(x=>x.s.length)}
 function preHTML(gs,attr){let i=0;const flat=[];const html=gs.map(g=>`<div class="pg">${g.g?`<h4>${esc(g.g)}</h4>`:''}<div>${g.s.map(s=>{flat.push(s);return `<button type="button" ${attr}="${i++}">${esc(s)}</button>`}).join('')}</div></div>`).join('');return {html,flat}}
 
+/* ================= 화면 분할: 오른쪽 번역 창 (관리자 화면이 번역해서 BroadcastChannel로 넘겨줌) ================= */
+if(PANEL){
+  document.title='실시간 번역 창';document.body.classList.add('sp');$('panel').classList.remove('hidden');
+  const bc=new BroadcastChannel('qtr-split');
+  let ls=st.get('spl',['vi','zh','uz']).filter(L),fs=st.get('spfs',24),hk=st.get('sphk',false),lnk='',hostAt=0,rec=null,recOn=false,gen=0;
+  let items=[];const itv={};let itKo='';
+  const hi=first=>bc.postMessage({t:'hi',langs:ls,first});
+  function boxes(){
+    $('spLs').innerHTML=ls.map(c=>`<section class="spl"><h4>${esc(L(c).n)}<small>${L(c).ko}</small></h4><div class="spt" data-sp="${c}" lang="${c}"></div></section>`).join('');
+    document.documentElement.style.setProperty('--fs',fs+'px');
+    $('spKo').classList.toggle('hidden',hk);$('spHk').textContent=hk?'한국어 보이기':'한국어 숨기기';
+    draw();
+  }
+  function fill(el,rows,it){
+    const end=el.scrollHeight-el.scrollTop-el.clientHeight<80; // 위로 올려 읽는 중이면 그대로 둠
+    el.innerHTML=rows.map(r=>`<p${r.d?' class="d"':''}>${esc(r.x)}</p>`).join('')+(it?`<p class="it">${esc(it)}</p>`:'');
+    if(end)el.scrollTop=el.scrollHeight;
+  }
+  function draw(only){
+    for(const el of document.querySelectorAll('[data-sp]')){const c=el.dataset.sp;if(only&&only!==c)continue;fill(el,items.filter(i=>i.tr[c]).map(i=>({x:i.tr[c],d:i.d&&i.d.length})),itv[c])}
+    if(!only)fill($('spKoT'),items.map(i=>({x:i.ko,d:i.d&&i.d.length})),itKo);
+  }
+  bc.onmessage=({data:m})=>{
+    hostAt=Date.now();
+    if(m.t==='st'){lnk=m.link;gen=m.g;$('spSt').textContent=`근로자 ${m.n}명 · 폰 마이크 ${m.mic?'연결됨':'꺼짐'}`;if(m.items){items=m.items;draw()}}
+    else if(m.t==='new'){gen=m.g;itKo='';items.push({id:m.id,ko:m.ko,d:m.d,tr:{}});if(items.length>40)items.shift();draw()}
+    else if(m.t==='tr'){const i=items.find(x=>x.id===m.id);if(i){i.tr[m.c]=m.v||'(번역 실패)';if(i===items[items.length-1])itv[m.c]='';draw(m.c)}}
+    else if(m.t==='int'){itKo=m.ko;if(!m.ko)for(const c in itv)itv[c]='';draw()}
+    else if(m.t==='itr'&&m.g===gen&&itKo){itv[m.c]=m.v;draw(m.c)}
+  };
+  setInterval(()=>{hi();if(Date.now()-hostAt>25e3)$('spSt').textContent='관리자 화면이 꺼져 있습니다'},10e3);
+  addEventListener('pagehide',()=>bc.postMessage({t:'bye'}));
+  const chips=()=>{$('spChips').innerHTML=LANGS.map(l=>`<button class="chip" type="button" data-sc="${l.c}" aria-pressed="${ls.includes(l.c)}">${l.ko} · ${esc(l.n)}</button>`).join('')};
+  function mic(){
+    if(!SR){$('spSt').textContent='이 브라우저는 음성 인식을 지원하지 않습니다';return}
+    if(recOn){recOn=false;rec.stop();return}
+    rec=new SR();rec.lang='ko-KR';rec.continuous=true;rec.interimResults=true;
+    rec.onresult=e=>{let it='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){const x=r[0].transcript.trim();if(x)bc.postMessage({t:'say',x})}else it+=r[0].transcript}if(it)bc.postMessage({t:'int',x:it})};
+    rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='audio-capture'){recOn=false;$('spSt').textContent=e.error==='not-allowed'?'마이크 사용을 허용해 주세요':'PC에 마이크가 없습니다'}};
+    rec.onend=()=>{if(recOn){try{rec.start()}catch{}}else{$('spMic').classList.remove('on');$('spMic').textContent='PC 마이크'}};
+    recOn=true;rec.start();$('spMic').classList.add('on');$('spMic').textContent='듣는 중 (멈추기)';
+  }
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.sc){
+      const c=b.dataset.sc;ls=ls.includes(c)?ls.filter(x=>x!==c):LANGS.map(l=>l.c).filter(x=>x===c||ls.includes(x));chips();
+      // 내려받아야 하는 언어는 누를 때 받아 둠 (브라우저가 클릭할 때만 허용)
+      if(ls.includes(c)&&'Translator' in self)Translator.create({sourceLanguage:'ko',targetLanguage:c}).then(()=>bc.postMessage({t:'dl',c}),()=>{});
+      return;
+    }
+    switch(b.id){
+      case 'spLang':chips();$('spErr').textContent='';$('spPick').classList.remove('hidden');break;
+      case 'spOk':if(!ls.length){$('spErr').textContent='언어를 하나 이상 고르세요.';break}st.set('spl',ls);$('spPick').classList.add('hidden');boxes();hi(1);break;
+      case 'spDn':case 'spUp':fs=Math.min(60,Math.max(14,fs+(b.id==='spUp'?3:-3)));st.set('spfs',fs);boxes();break;
+      case 'spMic':mic();break;
+      case 'spHk':hk=!hk;st.set('sphk',hk);boxes();break;
+      case 'spQ':$('spqr').innerHTML='';if(window.QRCode&&lnk)new QRCode($('spqr'),{text:lnk,width:640,height:640,correctLevel:QRCode.CorrectLevel.M});$('spQrBox').classList.remove('hidden');break;
+      case 'spQx':$('spQrBox').classList.add('hidden');break;
+    }
+  });
+  boxes();hi(1);
+}
 /* ================= 관리자 ================= */
-if(!ROOM){
+else if(!ROOM){
   $('host').classList.remove('hidden');
   // 현장 은어 → 번역이 잘 되는 쉬운 말. 일반 단어 속에 섞이기 쉬운 짧은 말(가다, 시다 등)은 일부러 뺌
   const GL0=[['공구리','콘크리트'],['오함마','대형 해머'],['아시바','작업발판(비계)'],['반생','결속선'],['빠루','쇠지렛대'],['나라시','바닥 고르기'],['와꾸','거푸집 틀'],['기리바리','버팀보'],['단도리','작업 준비'],['시마이','작업 끝'],['함바','현장 식당'],['곰방','자재를 사람이 직접 나르기'],['바라시','해체'],['노가다','현장 작업'],['오사마리','마무리'],['데나오시','다시 작업'],['하스리','콘크리트 깨기'],['가꾸목','각목'],['덴죠','천장'],['뎃킹','데크 플레이트'],['도비','비계 작업자'],['뺑끼','페인트'],['데모도','보조 작업자'],['오야지','작업반장'],['야리끼리','정해진 양을 끝내면 퇴근'],['구루마','손수레'],['고데','흙손'],['메지','줄눈'],['사시낑','철근 연결'],['기레빠시','자투리'],['헤베','제곱미터'],['루베','세제곱미터'],['유도리','여유'],['자바라','주름관'],['앙카','앵커'],['데스리','난간'],['단까','들것'],['바이브레타','콘크리트 진동기'],['시노','철근 묶는 공구'],['안전고리','안전대 고리'],['개구부','바닥이나 벽에 뚫린 구멍'],['신호수','신호하는 사람'],['몸을 녹이고','몸을 따뜻하게 하고'],['TBM','작업 전 안전회의']];
@@ -556,12 +671,44 @@ if(!ROOM){
     else if(m.t==='bye'){pAt=0;pSlide=null}
     pDraw();
   }
+  // 화면 분할 번역 창과 주고받기
+  const bc=new BroadcastChannel('qtr-split');
+  let spAt=0,spL=[],gen=0;const lv={},lvBusy={};
+  const spOn=()=>Date.now()-spAt<75e3;
+  const sp=o=>{if(spOn())bc.postMessage(o)};
+  bc.onmessage=async({data:m})=>{
+    if(m.t==='bye'){spAt=0;return}
+    if(m.t==='dl'){trAvail.delete('ko>'+m.c);trCache.delete('ko>'+m.c);return}
+    if(m.t==='say'){send(m.x);return}
+    if(m.t==='int'){live(m.x);return}
+    if(m.t!=='hi')return;
+    spAt=Date.now();spL=(m.langs||[]).filter(L);
+    if(spL.some(c=>!on.includes(c))){on=LANGS.map(l=>l.c).filter(c=>spL.includes(c)||on.includes(c));st.set('on',on);drawChips()}
+    sp({t:'st',link:link(),g:gen,n:[...joined.values()].filter(v=>v.at>Date.now()-75e3).length,mic:Date.now()-mAt<75e3,items:m.first?hist.map(h=>({id:h.id,ko:h.ko,d:h.d,tr:{...h.tr}})):null});
+    if(m.first)for(const h of hist.slice(-5))for(const c of spL)if(!h.tr[c])translate(applyGl(h.ko),'ko',c).then(v=>{h.tr[c]=v;sp({t:'tr',id:h.id,c,v})},()=>{});
+  };
+  // 말하는 도중 미리 번역: 하루 한도가 없는 브라우저 내장 번역만 씀
+  function live(x){
+    x=String(x||'').slice(0,600);if(!spOn())return;
+    sp({t:'int',ko:x});if(!x)return;
+    for(const c of spL){lv[c]=x;if(!lvBusy[c]){lvBusy[c]=true;(async()=>{try{while(lv[c]){const s=lv[c],g=gen;lv[c]='';const v=await trChrome(applyGl(s),'ko',c);sp({t:'itr',c,v,g})}}catch{}lvBusy[c]=false})()}}
+  }
+  // 모바일 앱의 번역 요청: 이 PC의 브라우저 번역으로 처리해 돌려줌
+  async function appTr(m){
+    const x=applyGl(String(m.x||'').slice(0,600)),tr={};
+    await Promise.all((m.ls||[]).filter(L).slice(0,11).map(async c=>{try{tr[c]=m.live?await trChrome(x,'ko',c):await translate(x,'ko',c)}catch{}}));
+    mOut({t:'trr',id:m.id,tr});
+  }
+  let intK=0;
   function mConnect(){
     if(punsub)punsub();punsub=sub(mt()+'/ppt',pOn);
     if(munsub)munsub();
     munsub=sub(mt()+'/in',m=>{
+      if(m.t==='aph'){mOut({t:'aps'});return}
+      if(m.t==='trq'){appTr(m);return}
       mAt=Date.now();mDraw();
-      if(m.t==='say')send(String(m.x||''));
+      if(m.t==='int'){if((m.k||0)>intK||m.k<intK-60e3){intK=m.k;live(m.x)}return}
+      if(m.t==='say'){intK=Math.max(intK,m.k||0);send(String(m.x||''))}
       if(m.t==='hi'||m.t==='say'){mOut({t:'st',pre:preTxt,n:[...joined.values()].filter(v=>v.at>Date.now()-75e3).length,qs:qs.slice(-10),log:log.slice(-10).map(e=>({id:e.id,t:e.t,ko:e.ko}))})}
     });
   }
@@ -663,14 +810,14 @@ if(!ROOM){
     const id=rid(8),ts=Date.now();
     const ack=$('askAck').checked||d.length>0;
     const me={id,ko:text,k2,d,tr:{},bk:{},left:on.length,t:now()};
-    cur=me;drawCur();
+    cur=me;drawCur();gen++;for(const c in lv)lv[c]='';sp({t:'new',id,ko:text,d,g:gen});
     if($('src').value.trim()===text)$('src').value='';
     log.push({id,t:now(),ko:text,d,ack});if(log.length>500)log=log.slice(-500);st.set('log',log);drawLog();
     let sentFail=false;
     await Promise.all(on.map(async c=>{
       let v='';
       try{v=await translate(k2,'ko',c)}catch{}
-      me.tr[c]=v;me.left--;
+      me.tr[c]=v;me.left--;sp({t:'tr',id,c,v});
       if(cur===me)drawCur();
       if(v)try{await pub(topic()+'/say',{t:'say',id,ko:text,d,ack,ts,tr:{[c]:v}})}catch{sentFail=true}
     }));
@@ -719,6 +866,12 @@ if(!ROOM){
         $('pSt').dataset.w=1;$('pSt').classList.remove('hidden');$('pSt').textContent='화면 번역 프로그램을 여는 중…';
         setTimeout(()=>{if(Date.now()-pAt>15e3&&$('pSt').dataset.w){$('pSt').textContent='화면 번역 프로그램이 응답하지 않습니다. 이 PC에 프로그램이 설치되어 있는지 확인하세요.'}},12e3);
         break}
+      case 'spShow':{
+        location.href='tbmtr://'+room+'/'+mkey; // 슬라이드 쇼를 왼쪽으로 줄여 주는 PC 프로그램
+        const w=Math.round(screen.availWidth*.36);
+        const o=window.open(location.pathname+'?v=split','qtrsplit',`popup,width=${w},height=${screen.availHeight},left=${(screen.availLeft||0)+screen.availWidth-w},top=${screen.availTop||0}`);
+        if(!o)err('팝업이 막혀 있습니다. 주소창 오른쪽에서 팝업을 허용해 주세요.');
+        break}
       case 'mShow':{const open=$('mBox').classList.toggle('hidden')===false;b.setAttribute('aria-expanded',open);if(open){mQR();mDraw()}break}
       case 'mReset':
         if(!b.dataset.sure){b.dataset.sure=1;b.textContent='한 번 더 누르면 예전 마이크 QR이 끊깁니다';setTimeout(()=>{delete b.dataset.sure;b.textContent='마이크 QR 바꾸기'},4000);break}
@@ -755,7 +908,7 @@ else if(MKEY){
   $('ttl').textContent='관리자 마이크';document.body.classList.add('g');
   const base='dtbm/'+ROOM+'/m-'+MKEY;
   let pcAt=0,rec=null,recOn=false,wake=null,glog=[],gqs=[];
-  const say=x=>{x=(x||'').trim();if(!x)return;pub(base+'/in',{t:'say',x:x.slice(0,600)}).then(()=>{glog.unshift({t:now(),ko:x,ok:-1});gdraw()}).catch(()=>{$('gSt').textContent='전송 실패: 인터넷 연결을 확인하세요'})};
+  const say=x=>{x=(x||'').trim();if(!x)return;pub(base+'/in',{t:'say',k:Date.now(),x:x.slice(0,600)}).then(()=>{glog.unshift({t:now(),ko:x,ok:-1});gdraw()}).catch(()=>{$('gSt').textContent='전송 실패: 인터넷 연결을 확인하세요'})};
   function gdraw(){
     const pcOk=Date.now()-pcAt<45e3;
     $('gSt').textContent=pcOk?`PC 연결됨 · 근로자 ${gN}명 접속`:'PC 응답 없음: 교육장 PC에서 관리자 화면이 켜져 있는지 확인하세요';
@@ -775,14 +928,15 @@ else if(MKEY){
   const ping=()=>pub(base+'/in',{t:'hi'}).catch(()=>{});
   onUp.push(ping);setInterval(()=>{ping();gdraw()},20e3);
   busStart();
-  let GP=[];
+  let GP=[],itAt=0;
+  $('gapp').href='app/?r='+encodeURIComponent(ROOM)+'&m='+encodeURIComponent(MKEY);
   function drawG(t){const r=preHTML(parsePre(t),'data-gp');$('gpre').innerHTML=r.html;GP=r.flat}
   drawG(PRE0);
   function gmic(){
     if(!SR){$('glive').textContent='이 휴대폰 브라우저는 음성 인식을 지원하지 않습니다. Chrome(안드로이드)이나 Safari(아이폰)로 열어 주세요.';return}
     if(recOn){recOn=false;rec&&rec.stop();return}
     rec=new SR();rec.lang='ko-KR';rec.continuous=true;rec.interimResults=true;
-    rec.onresult=e=>{let it='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)say(r[0].transcript);else it+=r[0].transcript}$('glive').textContent=it};
+    rec.onresult=e=>{let it='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)say(r[0].transcript);else it+=r[0].transcript}$('glive').textContent=it;if(it&&Date.now()-itAt>400){itAt=Date.now();pub(base+'/in',{t:'int',k:itAt,x:it.slice(0,600)}).catch(()=>{})}};
     rec.onerror=e=>{if(e.error==='not-allowed'){recOn=false;$('glive').textContent='마이크 권한이 막혀 있습니다. 브라우저 설정에서 마이크를 허용해 주세요.'}};
     rec.onend=()=>{if(recOn){try{rec.start()}catch{}}else{$('gmic').classList.remove('on');$('gmicTx').textContent='눌러서 말하기';$('glive').textContent=''}};
     recOn=true;try{rec.start()}catch{}
