@@ -44,7 +44,7 @@ h2{margin:6px 0 0;font-size:17px;color:var(--navy)}
 #page .pptx-preview-wrapper{overflow:hidden!important;margin:0!important}
 #page .pptx-preview-wrapper-next,#page .pptx-preview-wrapper-next+*:not(.pptx-preview-slide-wrapper),#page .pptx-preview-wrapper-pagination{display:none!important}
 .ov{position:absolute;background:#00000073;color:#fff;border:0;border-radius:22px;min-height:40px;padding:0 12px;font-size:13px}
-#back{left:8px;top:8px}#fullb{right:8px;top:8px}
+#back{left:8px;top:8px}#fsb{left:104px;top:8px}#fullb{right:8px;top:8px}
 #nav{left:50%;bottom:8px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;white-space:nowrap}
 #nav button{background:none;border:0;color:#fff;min-width:44px;min-height:44px;font-size:18px;padding:0}
 #busy{position:absolute;inset:0;display:grid;place-items:center;color:#fff;background:#20242e;text-align:center;padding:20px}
@@ -93,6 +93,7 @@ h2{margin:6px 0 0;font-size:17px;color:var(--navy)}
     <div id="page"></div>
     <div id="busy" class="hidden"></div>
     <button class="ov" id="back" type="button">← 나가기</button>
+    <button class="ov hidden" id="fsb" type="button">전체 화면</button>
     <button class="ov" id="fullb" type="button">크게</button>
     <div class="ov" id="nav"><button id="prev" type="button" aria-label="이전 장">‹</button><span id="pn"></span><button id="next" type="button" aria-label="다음 장">›</button></div>
   </section>
@@ -136,7 +137,7 @@ if(!ls.length)ls=['vi'];
 
 /* ---------- 관리자 PC 연결 (있으면 PC 브라우저가 번역: 한도 없음) ---------- */
 const q=new URLSearchParams(location.search);
-if(/^[a-z0-9]{6,30}$/.test(q.get('r')||'')&&/^[a-z0-9]{6,30}$/.test(q.get('m')||''))st.set('link',[q.get('r'),q.get('m')]);
+if(/^[a-z0-9]{6,30}$/.test(q.get('r')||'')&&/^[a-z0-9]{6,30}$/.test(q.get('m')||'')){st.set('link',[q.get('r'),q.get('m')]);history.replaceState(null,'',location.pathname)} // 마이크 키가 주소창에 보이지 않게 지움
 const link=st.get('link',null);let pcAt=0;const clients=[],wait=new Map();
 const pcOk=()=>Date.now()-pcAt<45e3;
 function drawLk(){$('lk').textContent=pcOk()?'관리자 PC와 연결됨: PC가 번역합니다 (한도 없음, 말하는 도중에도 번역).':link?'관리자 PC가 꺼져 있어 인터넷 무료 번역을 씁니다 (하루 한도 있음).':'인터넷 무료 번역 (하루 한도 있음). 관리자 PC의 마이크 QR을 찍고 「사진·PPT 보면서 통역하기」로 들어오면 PC가 한도 없이 번역합니다.'}
@@ -201,22 +202,22 @@ function chips(){for(const e of document.querySelectorAll('[data-chips]'))e.inne
 
 /* ---------- 음성 인식 ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition,AND=/Android/i.test(navigator.userAgent);
-let rec=null,on=false;
+let rec=null,on=false,netErr=0;
 function micUI(){$('mic').classList.toggle('on',on);$('mic').textContent=on?'멈추기':'말하기'}
 function mic(){
   if(!SR){note('이 브라우저는 음성 인식을 지원하지 않습니다. 안드로이드는 Chrome, 아이폰은 Safari로 여세요.');return}
   if(on){on=false;micUI();rec&&rec.stop();return}
-  on=true;micUI();note('');listen();
+  on=true;netErr=0;micUI();note('');listen();
 }
 function listen(){
   // 안드로이드는 이어 듣기에서 같은 말이 겹쳐 나와 한 문장씩 끊어 다시 들음
   const r=rec=new SR();let left='';r.lang='ko-KR';r.interimResults=true;r.continuous=!AND;
-  r.onresult=e=>{let it='';
+  r.onresult=e=>{let it='';if(netErr){netErr=0;note('')}
     if(AND){const x=e.results[e.results.length-1];if(x.isFinal){left='';said(x[0].transcript)}else it=[...e.results].map(y=>y[0].transcript).join('')}
     else for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)said(x[0].transcript);else it+=x[0].transcript}
     left=it;if(it)live(it)};
-  r.onerror=e=>{if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){on=false;note('마이크 사용이 막혀 있습니다. 브라우저 설정에서 마이크를 허용하세요.')}else if(e.error==='network')note('음성 인식에 인터넷 연결이 필요합니다.')};
-  r.onend=()=>{if(left){const x=left;left='';said(x)}if(on&&rec===r)setTimeout(()=>{if(on)try{listen()}catch{}},150);else micUI()};
+  r.onerror=e=>{if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){on=false;note('마이크 사용이 막혀 있습니다. 브라우저 설정에서 마이크를 허용하세요.')}else if(e.error==='network'&&++netErr>=3){note('음성 인식 서버에 연결되지 않습니다. 인터넷을 확인하고 「말하기」를 다시 누르세요.');on=false}};
+  r.onend=()=>{if(left){const x=left;left='';said(x)}if(on&&rec===r)setTimeout(()=>{if(on)try{listen()}catch{}},netErr?800:150);else micUI()};
   try{r.start()}catch{on=false;micUI()}
 }
 
@@ -295,8 +296,17 @@ let wake=null;const lock=()=>navigator.wakeLock?.request('screen').then(w=>wake=
 function enter(doc){
   $('home').classList.add('hidden');$('work').classList.remove('hidden','full');$('work').classList.toggle('nodoc',!doc);$('work').style.gridTemplate='';$('home2').classList.toggle('hidden',doc);$('fullb').textContent='크게';boxes();lock();
   if(!history.state)history.pushState({w:1},''); // 휴대폰 뒤로 가기로 첫 화면
-  if(doc)document.documentElement.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{});
+  fsAuto=true;if(doc)goFs();fsUI();
 }
+/* 주소창 없애기: 파일을 고르고 돌아오면 브라우저가 전체 화면을 막으므로, 화면을 처음 누를 때 다시 시도 */
+let fsAuto=true;
+const app=()=>matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches||navigator.standalone;
+const canFs=()=>!!document.documentElement.requestFullscreen&&!app();
+const inWork=()=>!$('work').classList.contains('hidden');
+function goFs(){if(!canFs()||document.fullscreenElement)return;document.documentElement.requestFullscreen({navigationUI:'hide'}).then(()=>{if(pages.length)return screen.orientation?.lock?.('landscape')}).catch(()=>{})}
+function fsUI(){$('fsb').classList.toggle('hidden',!canFs()||!!document.fullscreenElement)}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&inWork())fsAuto=false;fsUI()}); // 직접 빠져나오면 다시 강제하지 않음
+$('work').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&(b.id==='back'||b.id==='home2'))return;if(fsAuto||(b&&b.id==='fsb'))goFs()});
 function close_(){job++;for(const u of urls)URL.revokeObjectURL(u);urls=[];pages=[];pptx=null;$('page').replaceChildren()}
 function leave(){on=false;rec&&rec.stop();micUI();close_();busy('');$('work').classList.add('hidden');$('home').classList.remove('hidden');wake?.release().catch(()=>{});if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});if(history.state)history.back()}
 addEventListener('popstate',()=>{if(!$('work').classList.contains('hidden'))leave()});
