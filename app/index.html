@@ -113,6 +113,7 @@ button.bx.add,button.bx.add:last-child{border-style:dashed;background:#0c153826;
 <main id="home" class="pad"><div>
   <p class="site">남양주 센트럴 N49</p>
   <h1>현장 통역</h1>
+  <p id="mv" class="hidden">주소가 바뀌었습니다. <a href="https://trans-auto-n.github.io/app/" style="color:#fff">새 주소</a>를 열어 다시 설치해 주세요.</p>
   <button id="open" class="pri" type="button">사진 · PDF · PPT 열기</button>
   <button id="only" type="button">자료 없이 통역만 하기</button>
   <p class="err" id="herr" role="alert"></p>
@@ -391,8 +392,9 @@ addEventListener('beforeinstallprompt',e=>{e.preventDefault();inst=e;$('inst').c
 addEventListener('appinstalled',()=>$('inst').classList.add('hidden'));
 if(/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone)$('ios').classList.remove('hidden');
 chips();drawLk();
+if(location.hostname==='jung123441.github.io')$('mv').classList.remove('hidden');
 /* 새 버전 확인: 서버의 화면이 바뀌었으면 첫 화면에서 바로 새로 엶 (통역 중에는 나갈 때) */
-const V='20261225-3';let stale='',chkAt=0;
+const V='20261225-4';let stale='',chkAt=0;
 function renew(){if(!stale||inWork()||sessionStorage.getItem('qapp-re')===stale)return;sessionStorage.setItem('qapp-re',stale);location.reload()}
 async function fresh(){if(Date.now()-chkAt<20e3)return renew();chkAt=Date.now();try{const v=(await (await fetch(location.pathname,{cache:'no-store'})).text()).match(/const V='([\w-]+)'/);if(v&&v[1]!==V){stale=v[1];renew()}}catch{}}
 fresh();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')fresh()});
