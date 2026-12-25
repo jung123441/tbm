@@ -35,7 +35,7 @@ h2{margin:8px 0 0;font-size:17px}
 .err{background:var(--red);border-radius:12px;padding:8px 14px;font-weight:700;margin:0}
 .err:empty{display:none}
 /* 통역 화면: 번역이 위, 자료가 아래. 바탕은 자료를 흐리게 깐 것 */
-#work{position:relative;height:100dvh;overflow:hidden;display:grid;grid-template:var(--cut) 14px minmax(0,1fr)/minmax(0,1fr) auto;grid-template-areas:"t t" "v v" "d b"}
+#work{position:relative;height:100dvh;overflow:hidden;display:grid;grid-template:var(--cut) 14px minmax(0,1fr)/minmax(0,1fr) auto;grid-template-areas:"t b" "v v" "d d"}
 #bgd{position:absolute;inset:0;z-index:0;overflow:hidden;background:#1b2747}
 #bgd>div{position:absolute;inset:-60px;filter:blur(30px)}
 #bgd>div>*{position:absolute;left:50%;top:50%;transform-origin:0 0}
@@ -45,21 +45,30 @@ h2{margin:8px 0 0;font-size:17px}
 #div{grid-area:v;display:grid;place-items:center;touch-action:none;cursor:row-resize}
 #div::before{content:"";width:52px;height:4px;border-radius:2px;background:#ffffff80}
 #doc{grid-area:d;position:relative;overflow:hidden;touch-action:none}
-.bar{grid-area:b;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:6px 8px}
+.bar{grid-area:b;display:flex;gap:6px;padding:6px 8px}
 .bar button{padding:0 8px;min-width:76px;min-height:42px}
+/* 눕혔을 때: 번역 줄 오른쪽 끝에 말하기(윗줄), 크게·설정(아랫줄) */
+@media(orientation:landscape){
+ #work:not(.nodoc) .bar{display:grid;grid-template-columns:auto auto;grid-auto-rows:minmax(0,46px);align-content:center}
+ #work:not(.nodoc) .bar button{min-width:58px;padding:0 6px;min-height:0}
+ #work:not(.nodoc) #mic{grid-column:span 2}
+ #work.full .bar{grid-area:d;z-index:3;justify-self:end;align-self:start;margin:8px;padding:6px;border-radius:18px;background:#111b3ecc}
+ #work.full #tr{margin-right:156px}
+}
 #boxes{flex:1;min-height:0;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr))}
-.bx{min-height:0;display:flex;flex-direction:column;padding:6px 12px 2px;border-inline-end:1px solid #ffffff2e}
+.bx{min-height:0;display:flex;flex-direction:column;padding:4px 8px 2px;border-inline-end:1px solid #ffffff2e}
 .bx:last-child{border:0}
+button.bx.add{align-items:center;justify-content:center;border-width:0 1px 0 0;border-radius:0;background:none;color:#d3daec;font-weight:500}#work.nodoc .bx.add,#work.full .bx.add{display:none}
 .bx small{font-size:13px;font-weight:500;color:#d3daec;line-height:1.4;white-space:nowrap}
 .bt{flex:1;min-height:0;overflow:auto;scrollbar-width:none;font-size:var(--fs);line-height:1.32;font-weight:700;overflow-wrap:anywhere}
 .bt p{margin:0 0 .3em}
 .bt p:not(:last-child){opacity:.68}
 .bt .it{color:#d3daec;font-weight:500}
 #work.nodoc{grid-template:minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"t" "b"}
-#work.nodoc .bar{flex-direction:row}#work.nodoc .bar #mic{flex:1}
+#work.nodoc .bar #mic{flex:1}
 #work.nodoc #doc,#work.nodoc #div,#work.full #div{display:none}
 /* 크게: 자료가 화면을 채우고, 말할 때만 번역이 유리판처럼 위에 겹쳐 뜸 */
-#work.full{grid-template:minmax(0,1fr)/minmax(0,1fr) auto;grid-template-areas:"d b"}
+#work.full{grid-template:minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"d"}
 #work.full #tr{grid-area:d;z-index:2;align-self:start;max-height:48%;margin:8px;border-radius:18px;background:#111b3eb8;-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border:1px solid #ffffff40;pointer-events:none;transition:opacity .3s;padding-bottom:6px}
 #work.full #tr.quiet{opacity:0}
 #page{position:absolute;left:0;top:0;transform-origin:0 0}
@@ -80,11 +89,24 @@ h2{margin:8px 0 0;font-size:17px}
 @media(orientation:portrait){
  #work{--cut:46%;grid-template:var(--cut) 14px minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"t" "v" "d" "b"}
  #work.full{grid-template:minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"d" "b"}
- .bar{flex-direction:row}.bar button{min-width:0;flex:1 1 auto;padding:0 4px}
+ .bar button{min-width:0;flex:1 1 auto;padding:0 4px}
  #boxes{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
  .bx{border-bottom:1px solid #ffffff2e}
  #work.nodoc #boxes{grid-template-columns:minmax(0,1fr)}
 }
+
+/* 둥근 유리 카드 */
+button{border-radius:22px}#open{border-radius:28px}
+#boxes{gap:6px;padding:8px 0 0 8px}
+.bx,button.bx.add{border:1px solid #ffffff2b;border-radius:18px;background:#0c153852;box-shadow:inset 0 1px 0 #ffffff24;padding:6px 10px}
+.bx:last-child{border:1px solid #ffffff2b}
+button.bx.add,button.bx.add:last-child{border-style:dashed;background:#0c153826;box-shadow:none}
+#work.nodoc #boxes,#work.full #boxes{padding:8px}
+#work.full #tr{border-radius:24px;padding:0}
+#work.full .bar{border-radius:24px}
+#page{overflow:hidden;box-shadow:0 0 0 1px #ffffff2b}
+#mic{border-radius:22px}#note{border-radius:16px}
+@media(orientation:portrait){#boxes{padding:8px 8px 0}}
 </style>
 </head>
 <body>
@@ -208,8 +230,8 @@ const note=t=>{$('note').textContent=t||'';if(t)$('tr').classList.remove('quiet'
 /* ---------- 번역 칸 ---------- */
 function boxes(){
   document.documentElement.style.setProperty('--fs',fs+'px');
-  $('boxes').style.setProperty('--n',ls.length>4?Math.ceil((ls.length+1)/2):ls.length+1);
-  $('boxes').innerHTML=['ko',...ls].map(c=>`<div class="bx"><small>${c==='ko'?'한국어':esc(L(c).n)}</small><div class="bt" data-b="${c}" lang="${c}"></div></div>`).join('');draw();
+  $('boxes').style.setProperty('--n',ls.length>4?Math.ceil((ls.length+1)/2):Math.max(3,ls.length)+1);
+  $('boxes').innerHTML=['ko',...ls].map(c=>`<div class="bx"><small>${c==='ko'?'한국어':esc(L(c).n)}</small><div class="bt" data-b="${c}" lang="${c}"></div></div>`).join('')+Array(Math.max(0,3-ls.length)).fill('<button class="bx add" type="button" data-add="1">+ 언어</button>').join('');draw();
 }
 const showing=i=>!keep||Date.now()-i.at<keep*1000;let vis='';
 setInterval(()=>{const v=items.filter(showing).length+'/'+items.length;if(v!==vis){vis=v;draw()}},400);
@@ -300,6 +322,7 @@ function fit(){view={k:fitK(),x:0,y:0};put()}
 function put(){
   const d=$('doc'),W=base.w*view.k,H=base.h*view.k,cl=(v,s,a)=>s<=a?(a-s)/2:Math.min(0,Math.max(a-s,v));
   view.x=cl(view.x,W,d.clientWidth);view.y=cl(view.y,H,d.clientHeight);
+  $('page').style.borderRadius=16/view.k+'px';
   $('page').style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`;
 }
 function zoom(k,cx,cy){const m=fitK();k=Math.min(m*8,Math.max(m,k));view.x=cx-(cx-view.x)*k/view.k;view.y=cy-(cy-view.y)*k/view.k;view.k=k;put()}
@@ -319,7 +342,7 @@ function zoom(k,cx,cy){const m=fitK();k=Math.min(m*8,Math.max(m,k));view.x=cx-(c
   new ResizeObserver(()=>{if(pages.length)fit()}).observe(d);
   const v=$('div');let drag=false;const W=$('work');
   v.addEventListener('pointerdown',e=>{drag=true;v.setPointerCapture(e.pointerId)});
-  v.addEventListener('pointermove',e=>{if(!drag)return;const r=W.getBoundingClientRect(),c=x=>Math.min(75,Math.max(18,x));
+  v.addEventListener('pointermove',e=>{if(!drag)return;const r=W.getBoundingClientRect(),c=x=>Math.min(75,Math.max(matchMedia('(orientation:portrait)').matches?18:28,x));
     W.style.setProperty('--cut',c((e.clientY-r.top)/r.height*100)+'%');draw()});
   for(const t of ['pointerup','pointercancel'])v.addEventListener(t,()=>drag=false);
   matchMedia('(orientation:portrait)').addEventListener('change',()=>{W.style.removeProperty('--cut');draw();if(pages.length)setBg($('page').firstElementChild,base.w,base.h)});
@@ -347,6 +370,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.c){const c=b.dataset.c;if(ls.includes(c)&&ls.length===1)return;ls=ls.includes(c)?ls.filter(x=>x!==c):LANGS.map(l=>l.c).filter(x=>x===c||ls.includes(x));st.set('ls',ls);chips();return}
+  if(b.dataset.add){$('pick').classList.remove('hidden');return}
   if(b.dataset.kp){keep=+b.dataset.kp;st.set('keep',keep);chips();draw();return}
   switch(b.id){
     case 'open':$('file').value='';$('file').click();break;
