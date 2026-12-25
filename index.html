@@ -176,6 +176,9 @@ body.sp{height:100vh;overflow:hidden}
 .spl h4 small{color:var(--sub);font-weight:500;margin-inline-start:6px}
 .spt{flex:1;min-height:0;overflow:auto;font-size:var(--fs,24px);line-height:1.4;font-weight:700;color:#1a1a1a;overflow-wrap:anywhere;scrollbar-width:thin}
 .spt p{margin:0 0 .35em}
+.sk{min-height:0;border:0;background:none;color:var(--navy);padding:2px 8px;cursor:pointer;vertical-align:middle;font:700 14px/1 inherit}.sk svg{width:1.4em;height:1.4em;vertical-align:middle}.spt .sk{font-size:20px}
+#mgr .gsend{position:sticky;bottom:0;background:#fff;padding:10px 0;margin-top:14px;border-top:1px solid var(--line)}#mgr .gsend input{font-size:18px}
+#glog .sks{padding:0;border:0;background:none;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}#glog .sks button{min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--navy);font-size:14px;font-weight:700}
 .spt p.d{color:var(--red)}
 .spt p.it{color:#5b6272}
 #spKo{flex:0 0 24%;background:var(--sky);border-bottom:0}
@@ -303,17 +306,18 @@ body.sp{height:100vh;overflow:hidden}
     <span id="gmicTx">눌러서 말하기</span>
   </button>
   <p class="live" id="glive" style="font-size:18px"></p>
-  <div class="gsend hidden">
-    <input id="gtx" placeholder="글자로 보내기" autocomplete="off">
-    <button class="pri" id="gsend" type="button">전송</button>
-  </div>
   <div class="hidden"><h3>근로자 질문</h3></div>
   <div class="qs hidden" id="gqs"><div class="muted">근로자가 보낸 질문이 여기에 뜹니다.</div></div>
   <a class="btn" id="gapp" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--navy);font-weight:700;margin-top:10px">사진·PPT 보면서 통역하기</a>
+  <h3>보낸 말</h3>
+  <p class="muted" style="margin:0 0 6px">언어를 누르면 교육장 PC 스피커로 발음이 나옵니다.</p>
+  <div class="log" id="glog"><div class="muted">아직 보낸 말이 없습니다.</div></div>
   <h3>자주 쓰는 문장</h3>
   <div class="pre" id="gpre"></div>
-  <div class="hidden"><h3>보낸 말</h3></div>
-  <div class="log hidden" id="glog"><div class="muted">아직 보낸 말이 없습니다.</div></div>
+  <div class="gsend">
+    <input id="gtx" placeholder="채팅으로 번역하기" autocomplete="off" enterkeyhint="send">
+    <button class="pri" id="gsend" type="button">전송</button>
+  </div>
 </main>
 
 <!-- ===== 화면 분할: 오른쪽 번역 창 ===== -->
@@ -333,6 +337,8 @@ body.sp{height:100vh;overflow:hidden}
     <h2 style="color:var(--navy);margin:10px 0 0">번역할 언어를 고르세요</h2>
     <p class="muted">고른 언어만 이 창에 나옵니다. 2~4개가 보기 좋습니다.</p>
     <div class="chips" id="spChips"></div>
+    <h3 style="color:var(--navy);margin:14px 0 6px">번역이 사라지는 시간</h3>
+    <div class="chips" id="spKeep"></div>
     <p class="err" id="spErr"></p>
     <button class="pri" id="spOk" type="button">확인</button>
   </div>
@@ -499,6 +505,7 @@ function speak(text,lang,queue=false){
   for(const p of chunks(text))aq.push([p,lang.split('-')[0]]);
   aNext();
 }
+const speaking=()=>{try{return speechSynthesis.speaking||aBusy}catch{return aBusy}};
 try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>{}}catch{}
 
 const params=new URLSearchParams(location.search);
@@ -542,44 +549,52 @@ if(PANEL){
   const bc=new BroadcastChannel('qtr-split');
   let ls=st.get('spl',['vi','zh','uz']).filter(L),fs=st.get('spfs',24),hk=st.get('sphk',false),lnk='',hostAt=0,rec=null,recOn=false,gen=0;
   let items=[];const itv={};let itKo='';
+  let keep=st.get('spkeep',10),vis='';const last={}; // 말한 내용은 keep초 뒤 화면에서 지움 (0이면 계속 보임)
+  const showing=i=>!keep||Date.now()-(i.at||0)<keep*1000;
+  function say1(c,i){i=i||last[c];if(!i||!i.tr[c]){$('spSt').textContent='아직 읽을 말이 없습니다';return}i.at=Date.now();bc.postMessage({t:'spk',on:1});speak(i.tr[c],L(c).sr)}
+  let spkWas=false;setInterval(()=>{const s=speaking();if(s||spkWas)bc.postMessage({t:'spk',on:s?1:0});spkWas=s;const v=items.filter(showing).map(i=>i.id).join();if(v!==vis){vis=v;draw()}},400);
   const hi=first=>bc.postMessage({t:'hi',langs:ls,first});
   function boxes(){
-    $('spLs').innerHTML=ls.map(c=>`<section class="spl"><h4>${esc(L(c).n)}<small>${L(c).ko}</small></h4><div class="spt" data-sp="${c}" lang="${c}"></div></section>`).join('');
+    $('spLs').innerHTML=ls.map(c=>`<section class="spl"><h4>${esc(L(c).n)}<small>${L(c).ko}</small><button class="sk" type="button" data-sk="${c}" title="마지막 말 듣기" aria-label="${L(c).ko} 마지막 말 듣기">${SPK}</button></h4><div class="spt" data-sp="${c}" lang="${c}"></div></section>`).join('');
     document.documentElement.style.setProperty('--fs',fs+'px');
     $('spKo').classList.toggle('hidden',hk);$('spHk').textContent=hk?'한국어 보이기':'한국어 숨기기';
     draw();
   }
   function fill(el,rows,it){
     const end=el.scrollHeight-el.scrollTop-el.clientHeight<80; // 위로 올려 읽는 중이면 그대로 둠
-    el.innerHTML=rows.map(r=>`<p${r.d?' class="d"':''}>${esc(r.x)}</p>`).join('')+(it?`<p class="it">${esc(it)}</p>`:'');
+    el.innerHTML=rows.map(r=>`<p${r.d?' class="d"':''}>${esc(r.x)}${r.k?`<button class="sk" type="button" data-sk="${r.k}" aria-label="발음 듣기">${SPK}</button>`:''}</p>`).join('')+(it?`<p class="it">${esc(it)}</p>`:'');
     if(end)el.scrollTop=el.scrollHeight;
   }
   function draw(only){
-    for(const el of document.querySelectorAll('[data-sp]')){const c=el.dataset.sp;if(only&&only!==c)continue;fill(el,items.filter(i=>i.tr[c]).map(i=>({x:i.tr[c],d:i.d&&i.d.length})),itv[c])}
-    if(!only)fill($('spKoT'),items.map(i=>({x:i.ko,d:i.d&&i.d.length})),itKo);
+    for(const el of document.querySelectorAll('[data-sp]')){const c=el.dataset.sp;if(only&&only!==c)continue;fill(el,items.filter(i=>i.tr[c]&&showing(i)).map(i=>({x:i.tr[c],d:i.d&&i.d.length,k:c+'|'+i.id})),itv[c])}
+    if(!only)fill($('spKoT'),items.filter(showing).map(i=>({x:i.ko,d:i.d&&i.d.length})),itKo);
   }
   bc.onmessage=({data:m})=>{
     hostAt=Date.now();
-    if(m.t==='st'){lnk=m.link;gen=m.g;$('spSt').textContent=`근로자 ${m.n}명 · 폰 마이크 ${m.mic?'연결됨':'꺼짐'}`;if(m.items){items=m.items;draw()}}
-    else if(m.t==='new'){gen=m.g;itKo='';items.push({id:m.id,ko:m.ko,d:m.d,tr:{}});if(items.length>40)items.shift();draw()}
-    else if(m.t==='tr'){const i=items.find(x=>x.id===m.id);if(i){i.tr[m.c]=m.v||'(번역 실패)';if(i===items[items.length-1])itv[m.c]='';draw(m.c)}}
+    if(m.t==='st'){lnk=m.link;gen=m.g;$('spSt').textContent=`근로자 ${m.n}명 · 폰 마이크 ${m.mic?'연결됨':'꺼짐'}`;if(m.items){const old=new Map(items.map(i=>[i.id,i.at]));items=m.items.map(i=>({...i,at:old.get(i.id)||0}));for(const i of items)for(const c in i.tr)if(i.tr[c])last[c]=i;draw()}}
+    else if(m.t==='new'){gen=m.g;itKo='';items.push({id:m.id,ko:m.ko,d:m.d,tr:{},at:Date.now()});if(items.length>40)items.shift();draw()}
+    else if(m.t==='tr'){const i=items.find(x=>x.id===m.id);if(i){i.tr[m.c]=m.v||'(번역 실패)';if(i.at)i.at=Date.now();if(m.v)last[m.c]=i;if(i===items[items.length-1])itv[m.c]='';draw(m.c)}}
     else if(m.t==='int'){itKo=m.ko;if(!m.ko)for(const c in itv)itv[c]='';draw()}
     else if(m.t==='itr'&&m.g===gen&&itKo){itv[m.c]=m.v;draw(m.c)}
   };
   setInterval(()=>{hi();if(Date.now()-hostAt>25e3)$('spSt').textContent='관리자 화면이 꺼져 있습니다'},10e3);
   addEventListener('pagehide',()=>bc.postMessage({t:'bye'}));
-  const chips=()=>{$('spChips').innerHTML=LANGS.map(l=>`<button class="chip" type="button" data-sc="${l.c}" aria-pressed="${ls.includes(l.c)}">${l.ko} · ${esc(l.n)}</button>`).join('')};
+  document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-sk]');if(b)sk(b)}); // 화면이 계속 새로 그려져 누르는 순간 처리
+  const sk=b=>{const [c,id]=b.dataset.sk.split('|');say1(c,id&&items.find(i=>i.id===id))};
+  const chips=()=>{$('spKeep').innerHTML=[10,20,30,0].map(n=>`<button class="chip" type="button" data-kp="${n}" aria-pressed="${n===keep}">${n?n+'초 뒤':'지우지 않음'}</button>`).join('');$('spChips').innerHTML=LANGS.map(l=>`<button class="chip" type="button" data-sc="${l.c}" aria-pressed="${ls.includes(l.c)}">${l.ko} · ${esc(l.n)}</button>`).join('')};
   function mic(){
     if(!SR){$('spSt').textContent='이 브라우저는 음성 인식을 지원하지 않습니다';return}
     if(recOn){recOn=false;rec.stop();return}
     rec=new SR();rec.lang='ko-KR';rec.continuous=true;rec.interimResults=true;
-    rec.onresult=e=>{let it='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){const x=r[0].transcript.trim();if(x)bc.postMessage({t:'say',x})}else it+=r[0].transcript}if(it)bc.postMessage({t:'int',x:it})};
+    rec.onresult=e=>{if(speaking())return;let it='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){const x=r[0].transcript.trim();if(x)bc.postMessage({t:'say',x})}else it+=r[0].transcript}if(it)bc.postMessage({t:'int',x:it})};
     rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='audio-capture'){recOn=false;$('spSt').textContent=e.error==='not-allowed'?'마이크 사용을 허용해 주세요':'PC에 마이크가 없습니다'}};
     rec.onend=()=>{if(recOn){try{rec.start()}catch{}}else{$('spMic').classList.remove('on');$('spMic').textContent='PC 마이크'}};
     recOn=true;rec.start();$('spMic').classList.add('on');$('spMic').textContent='듣는 중 (멈추기)';
   }
   document.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.sk){if(!e.detail)sk(b);return}
+    if(b.dataset.kp){keep=+b.dataset.kp;st.set('spkeep',keep);chips();draw();return}
     if(b.dataset.sc){
       const c=b.dataset.sc;ls=ls.includes(c)?ls.filter(x=>x!==c):LANGS.map(l=>l.c).filter(x=>x===c||ls.includes(x));chips();
       // 내려받아야 하는 언어는 누를 때 받아 둠 (브라우저가 클릭할 때만 허용)
@@ -679,6 +694,7 @@ else if(!ROOM){
   bc.onmessage=async({data:m})=>{
     if(m.t==='bye'){spAt=0;return}
     if(m.t==='dl'){trAvail.delete('ko>'+m.c);trCache.delete('ko>'+m.c);return}
+    if(m.t==='spk'){if(m.on)spkAt=Date.now();return}
     if(m.t==='say'){send(m.x);return}
     if(m.t==='int'){live(m.x);return}
     if(m.t!=='hi')return;
@@ -699,7 +715,7 @@ else if(!ROOM){
     await Promise.all((m.ls||[]).filter(L).slice(0,11).map(async c=>{try{tr[c]=m.live?await trChrome(x,'ko',c):await translate(x,'ko',c)}catch{}}));
     mOut({t:'trr',id:m.id,tr});
   }
-  let intK=0;
+  let intK=0,spkAt=0;setInterval(()=>{if(speaking())spkAt=Date.now()},300);
   function mConnect(){
     if(punsub)punsub();punsub=sub(mt()+'/ppt',pOn);
     if(munsub)munsub();
@@ -707,9 +723,11 @@ else if(!ROOM){
       if(m.t==='aph'){mOut({t:'aps'});return}
       if(m.t==='trq'){appTr(m);return}
       mAt=Date.now();mDraw();
+      if(m.t==='spk'){const h=hist.find(x=>x.id===m.i);if(h&&h.tr[m.l]&&L(m.l)){spkAt=Date.now();speak(h.tr[m.l],L(m.l).sr)}return}
+      if((m.t==='int'||m.t==='say')&&!m.c&&(speaking()||Date.now()-spkAt<1200)){if(m.t==='say')mOut({t:'drop',k:m.k});return} // 스피커 소리가 폰 마이크로 들어온 것
       if(m.t==='int'){if((m.k||0)>intK||m.k<intK-60e3){intK=m.k;live(m.x)}return}
-      if(m.t==='say'){intK=Math.max(intK,m.k||0);send(String(m.x||''))}
-      if(m.t==='hi'||m.t==='say'){mOut({t:'st',pre:preTxt,n:[...joined.values()].filter(v=>v.at>Date.now()-75e3).length,qs:qs.slice(-10),log:log.slice(-10).map(e=>({id:e.id,t:e.t,ko:e.ko}))})}
+      if(m.t==='say'){intK=Math.max(intK,m.k||0);send(String(m.x||''),m.k)}
+      if(m.t==='hi'||m.t==='say'){mOut({t:'st',pre:preTxt,n:[...joined.values()].filter(v=>v.at>Date.now()-75e3).length,qs:qs.slice(-10),log:log.slice(-10).map(e=>({id:e.id,t:e.t,ko:e.ko,tr:hist.find(h=>h.id===e.id)?.tr}))})}
     });
   }
   $('dwords').value=st.get('dw',DW0);
@@ -799,7 +817,7 @@ else if(!ROOM){
   }
   // 문장마다 따로 처리(앞 문장이 번역 중이어도 다음 문장을 버리지 않음).
   // 언어별로 번역이 끝나는 대로 바로 근로자 폰에 보냄.
-  async function send(text){
+  async function send(text,key){
     text=(text||'').trim().slice(0,600);
     if(!text)return;
     if(!on.length){err('번역할 언어를 하나 이상 켜 주세요.');return}
@@ -827,7 +845,7 @@ else if(!ROOM){
     if(sentFail)err('전송 실패: 전달 서버에 연결되지 않았습니다. 인터넷 연결을 확인하고 잠시 뒤 다시 보내 주세요.');
     else if(failed.length)err('번역 실패: '+failed.join(', ')+(engUsed.quota?' (예비 번역 하루 한도 초과. PC Chrome을 최신으로 업데이트해 주세요)':''));
     if(cur===me)drawCur();
-    mOut({t:'sent',e:{id,t:me.t,ko:text,ok:on.length-failed.length,all:on.length}});
+    mOut({t:'sent',e:{id,k:key,tr:me.tr,t:me.t,ko:text,ok:on.length-failed.length,all:on.length}});
     // (번역 엔진 표시는 각 언어 카드 오른쪽 위에 나옴)
   }
 
@@ -909,12 +927,12 @@ else if(MKEY){
   $('ttl').textContent='관리자 마이크';document.body.classList.add('g');
   const base='dtbm/'+ROOM+'/m-'+MKEY;
   let pcAt=0,rec=null,recOn=false,wake=null,glog=[],gqs=[];
-  const say=x=>{x=(x||'').trim();if(!x)return;pub(base+'/in',{t:'say',k:Date.now(),x:x.slice(0,600)}).then(()=>{glog.unshift({t:now(),ko:x,ok:-1});gdraw()}).catch(()=>{$('gSt').textContent='전송 실패: 인터넷 연결을 확인하세요'})};
+  const say=(x,c)=>{x=(x||'').trim();if(!x)return;const k=Date.now();pub(base+'/in',{t:'say',k,c:c?1:0,x:x.slice(0,600)}).then(()=>{glog.unshift({k,t:now(),ko:x,ok:-1});gdraw()}).catch(()=>{$('gSt').textContent='전송 실패: 인터넷 연결을 확인하세요'})};
   function gdraw(){
     const pcOk=Date.now()-pcAt<45e3;
     $('gSt').textContent=pcOk?`PC 연결됨 · 근로자 ${gN}명 접속`:'PC 응답 없음: 교육장 PC에서 관리자 화면이 켜져 있는지 확인하세요';
     $('gSt').classList.toggle('bad',!pcOk);
-    $('glog').innerHTML=glog.length?glog.slice(0,30).map(e=>`<div><time>${esc(e.t)}</time>${esc(e.ko)} <span class="muted">${e.old?'':e.ok<0?'· 번역 중':`· ${e.ok}/${e.all}개 언어 전송`}</span></div>`).join(''):'<div class="muted">아직 보낸 말이 없습니다.</div>';
+    $('glog').innerHTML=glog.length?glog.slice(0,10).map(e=>`<div><time>${esc(e.t)}</time>${esc(e.ko)} <span class="muted">${e.old?'':e.ok<0?'· 번역 중':`· ${e.ok}/${e.all}개 언어 전송`}</span>${e.id&&e.tr?`<div class="sks">${Object.keys(e.tr).filter(c=>e.tr[c]&&L(c)).map(c=>`<button type="button" data-sk="${esc(e.id)}|${c}">${SPK} ${L(c).ko}</button>`).join('')}</div>`:''}</div>`).join(''):'<div class="muted">아직 보낸 말이 없습니다.</div>';
     $('gqs').innerHTML=gqs.length?gqs.slice(0,30).map(q=>`<div class="${q.u?'u':''}"><time>${esc(q.t)}</time><span class="muted">${esc(L(q.l)?.ko||q.l)}${q.n?' · '+esc(q.n):''}</span><b>${esc(q.ko)}</b></div>`).join(''):'<div class="muted">근로자가 보낸 질문이 여기에 뜹니다.</div>';
   }
   let gN=0;
@@ -923,7 +941,8 @@ else if(MKEY){
     if(m.pre)drawG(m.pre);
     if(m.t==='st'){gN=m.n||0;gqs=(m.qs||[]).slice().reverse();if(!glog.length)glog=(m.log||[]).slice().reverse().map(e=>({...e,ok:0,all:0,old:1}))}
     if(m.t==='q'){gqs=[m.q,...gqs.filter(x=>x.id!==m.q.id)];}
-    if(m.t==='sent'){$('glive').textContent=`보냄: ${m.e.ko} (${m.e.ok}/${m.e.all}개 언어)`;const e=glog.find(x=>x.ok<0&&x.ko===m.e.ko);if(e){e.ok=m.e.ok;e.all=m.e.all}else glog.unshift(m.e)}
+    if(m.t==='drop')glog=glog.filter(x=>x.k!==m.k||x.id); // 스피커 소리가 들어온 것이라 PC가 버림
+    if(m.t==='sent'){$('glive').textContent=`보냄: ${m.e.ko} (${m.e.ok}/${m.e.all}개 언어)`;const e=glog.find(x=>x.ok<0&&(m.e.k?x.k===m.e.k:x.ko===m.e.ko));if(e)Object.assign(e,m.e);else if(!glog.some(x=>x.id&&x.id===m.e.id)) glog.unshift(m.e)}
     gdraw();
   });
   const ping=()=>pub(base+'/in',{t:'hi'}).catch(()=>{});
@@ -946,11 +965,12 @@ else if(MKEY){
   }
   document.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
-    if(b.dataset.gp){say(GP[+b.dataset.gp]);b.style.background='var(--navy)';b.style.color='#fff';setTimeout(()=>{b.style.background='';b.style.color=''},600);return}
+    if(b.dataset.sk){const [i,l]=b.dataset.sk.split('|');pub(base+'/in',{t:'spk',k:Date.now(),i,l}).catch(()=>{$('gSt').textContent='전송 실패: 인터넷 연결을 확인하세요'});return}
+    if(b.dataset.gp){say(GP[+b.dataset.gp],1);b.style.background='var(--navy)';b.style.color='#fff';setTimeout(()=>{b.style.background='';b.style.color=''},600);return}
     if(b.id==='gmic')gmic();
-    if(b.id==='gsend'){say($('gtx').value);$('gtx').value=''}
+    if(b.id==='gsend'){say($('gtx').value,1);$('gtx').value=''}
   });
-  $('gtx').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();say($('gtx').value);$('gtx').value=''}});
+  $('gtx').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();say($('gtx').value,1);$('gtx').value=''}});
   gdraw();
 }
 
