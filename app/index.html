@@ -364,7 +364,7 @@ function fsUI(){$('fsb').classList.toggle('hidden',!canFs()||!!document.fullscre
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&inWork())fsAuto=false;fsUI()}); // 직접 빠져나오면 다시 강제하지 않음
 $('work').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&(b.id==='back'||b.id==='home2'))return;if(fsAuto||(b&&b.id==='fsb'))goFs()});
 function close_(){job++;for(const u of urls)URL.revokeObjectURL(u);urls=[];pages=[];pptx=null;$('page').replaceChildren();$('bgd').firstElementChild.replaceChildren()}
-function leave(){on=false;rec&&rec.stop();micUI();close_();busy('');$('work').classList.add('hidden');$('home').classList.remove('hidden');wake?.release().catch(()=>{});if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});if(history.state)history.back()}
+function leave(){on=false;rec&&rec.stop();micUI();close_();busy('');$('work').classList.add('hidden');$('home').classList.remove('hidden');wake?.release().catch(()=>{});if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});if(history.state)history.back();setTimeout(renew,300)}
 addEventListener('popstate',()=>{if(!$('work').classList.contains('hidden'))leave()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!$('work').classList.contains('hidden'))lock()});
 document.addEventListener('click',e=>{
@@ -391,6 +391,11 @@ addEventListener('beforeinstallprompt',e=>{e.preventDefault();inst=e;$('inst').c
 addEventListener('appinstalled',()=>$('inst').classList.add('hidden'));
 if(/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone)$('ios').classList.remove('hidden');
 chips();drawLk();
+/* 새 버전 확인: 서버의 화면이 바뀌었으면 첫 화면에서 바로 새로 엶 (통역 중에는 나갈 때) */
+const V='20261225-3';let stale='',chkAt=0;
+function renew(){if(!stale||inWork()||sessionStorage.getItem('qapp-re')===stale)return;sessionStorage.setItem('qapp-re',stale);location.reload()}
+async function fresh(){if(Date.now()-chkAt<20e3)return renew();chkAt=Date.now();try{const v=(await (await fetch(location.pathname,{cache:'no-store'})).text()).match(/const V='([\w-]+)'/);if(v&&v[1]!==V){stale=v[1];renew()}}catch{}}
+fresh();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')fresh()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
